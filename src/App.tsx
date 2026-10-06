@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTonAddress } from "@tonconnect/ui-react";
 
 import { TRANCHES } from "./lib/config.ts";
@@ -22,8 +22,6 @@ import { loadPool, poolsOfChain, savePool, type Pool } from "./lib/pools.ts";
 import { Loader } from "./components/Loader/Loader.tsx";
 import { HeroSkeleton } from "./components/HeroSkeleton/HeroSkeleton.tsx";
 import css from "./App.module.css";
-
-const LOADER_MIN_MS = 3800;
 
 export default function App() {
 	// Мини-апп живёт в Telegram: тема, безопасные зоны и разворот на весь
@@ -67,24 +65,19 @@ export default function App() {
 		/>
 	);
 
-	const booted = useRef(false);
-	useEffect(() => {
-		if (data) booted.current = true;
-	}, [data]);
-
-	const [minShown, setMinShown] = useState(false);
-	useEffect(() => {
-		const t = setTimeout(() => setMinShown(true), LOADER_MIN_MS);
-		return () => clearTimeout(t);
-	}, []);
-
-	if (!booted.current && (!minShown || (pool.deployed && !data && !error))) {
-		return <Loader />;
-	}
-
+	/*
+	 * Экран-заставка идёт раз за визит и уходит сам: он знает, когда
+	 * закончилась его анимация, мы лишь сообщаем, есть ли что показать под
+	 * ним. Смена пула не должна возвращать его, поэтому это состояние, а не
+	 * проверка по `data`.
+	 */
+	const [intro, setIntro] = useState(true);
+	const ready = Boolean(data) || Boolean(error) || !pool.deployed;
 
 	return (
 		<div className={css.page}>
+			{intro && <Loader ready={ready} onDone={() => setIntro(false)} />}
+
 			<header className={css.topbar}>
 				<span className={css.brand}>
 					<Logo />

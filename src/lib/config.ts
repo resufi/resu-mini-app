@@ -82,30 +82,25 @@ export function addrOf(pool: Pool) {
  * транша требовало правок в трёх местах. Здесь `hue` — имя токена из
  * `styles/tokens.css`, компонент подставляет его в свою `--hue`.
  */
-/*
- * Названия говорят о роли, а не о старшинстве: Junior/Middle/Senior
- * читались как грейд в найме. Ключи остались прежними — они завязаны на
- * контракты и на порядок траншей, меняются только подписи.
- */
 export const TRANCHES = [
 	{
 		id: 0,
 		key: "junior",
-		name: "Buffer",
+		name: "Junior",
 		order: "Absorbs losses first",
 		hue: "--junior",
 	},
 	{
 		id: 1,
 		key: "mezzanine",
-		name: "Balance",
+		name: "Middle",
 		order: "Absorbs losses second",
 		hue: "--mezz",
 	},
 	{
 		id: 2,
 		key: "senior",
-		name: "Shield",
+		name: "Senior",
 		order: "Absorbs losses last",
 		hue: "--senior",
 	},

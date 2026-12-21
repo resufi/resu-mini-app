@@ -3,8 +3,37 @@ import { Address } from '@ton/core';
 import { useTonAddress } from '@tonconnect/ui-react';
 import { addrOf, TRANCHES } from '../lib/config';
 import type { Pool } from '../lib/pools';
-import { readSolanaVault, readSolanaWallet, solanaDeployed } from '../lib/solana';
-import { readVault as readEvmVault, readWallet as readEvmWallet } from '../lib/hyperevm';
+import type { ChainId } from '../lib/chains';
+import { readSolanaVault, readSolanaWallet } from '../lib/solana';
+import { readBaseApy } from '../lib/apy';
+import { readVault as readEvmVault, readWallet as readEvmWallet, EVM_CHAINS, type EvmPoolContracts, type EvmVaultState } from '../lib/evm';
+
+function hoursUntilUsMarketOpen(): number {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+    }).formatToParts(new Date());
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+    const idx: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+    const dow = idx[get('weekday')] ?? 1;
+    let hh = Number(get('hour'));
+    if (hh === 24) hh = 0;
+    const minsNow = hh * 60 + Number(get('minute'));
+    const OPEN = 9 * 60 + 30;
+    let days = 0;
+    for (let i = 0; i < 8; i++) {
+        const day = (dow + i) % 7;
+        const weekday = day >= 1 && day <= 5;
+        if (weekday && (i > 0 || minsNow < OPEN)) {
+            days = i;
+            break;
+        }
+    }
+    return Math.max(0, Math.round((days * 1440 + (OPEN - minsNow)) / 60));
+}
 import {
     hasApiKey,
     readAssetRate,
@@ -17,45 +46,33 @@ import {
     TrancheState,
     VaultState,
 } from '../lib/chain';
+import { t } from "../i18n/index.ts";
 
 export type MyPosition = {
     trancheId: number;
-    /** Доли на руках: токен транша, его можно переводить и продавать. */
+
     shares: bigint;
-    /** Доли, сожжённые и ждущие созревания заявки. */
+
     pendingShares: bigint;
     unlockAt: number;
-    /** Сколько всё это стоит сейчас, в единицах базового актива. */
+
     valueNow: bigint;
 
-    // Адреса нужны только TON: там сжигание и получение идут в разные
-    // контракты, и оба адреса надо знать заранее. На Solana они выводятся
-    // из владельца прямо при сборке транзакции.
     shareWallet?: Address;
     ticket?: Address;
 };
 
-/**
- * Данные кошелька отделены от данных пула намеренно.
- *
- * Чтение кошелька — это ещё несколько запросов поверх пула, а публичный узел
- * лимитирован. Раньше всё грузилось одним куском, и до окончания чтения на
- * экране висел баланс из прошлого снимка — то есть ноль, снятый до
- * подключения кошелька. `null` здесь означает «ещё не знаем», и интерфейс
- * обязан показать это, а не выдумать ноль.
- */
 export type WalletData = {
     balance: bigint;
     positions: MyPosition[];
-    /** Только TON: кошелёк базового жетона, куда уходит перевод при депозите. */
+
     jettonWallet?: Address;
-    /**
-     * Только EVM: сколько владелец разрешил пулу списать.
-     *
-     * У ERC20 разрешение — отдельная транзакция, и без него депозит
-     * откатится. Интерфейс обязан знать это ДО нажатия, а не после.
-     */
+
     allowance?: bigint;
+
+    /** EVM wrap pools: balance of the underlying WETH and its allowance to the wrapper. */
+    underlyingBalance?: bigint;
+    underlyingAllowance?: bigint;
 };
 
 export type ProtocolData = {
@@ -63,8 +80,11 @@ export type ProtocolData = {
     vault: VaultState;
     headroom: bigint;
     wallet: WalletData | null;
-    /** Сколько GRAM за один базовый жетон. null — курс недоступен. */
+
     rate: number | null;
+
+    /** Underlying asset's live yield before the vault's fee, as a fraction. */
+    baseApy: number | null;
 };
 
 function assetsForShares(t: TrancheState, shares: bigint): bigint {
@@ -72,14 +92,6 @@ function assetsForShares(t: TrancheState, shares: bigint): bigint {
     return (shares * t.totalAssets) / t.totalShares;
 }
 
-/**
- * Сколько убытка протокол способен списать сейчас.
- *
- * Повторяет lossHeadroom из контракта, но считается на клиенте. Это не только
- * экономит запрос: отдельное чтение могло прийтись на момент между двумя
- * изменениями, и ёмкость на экране не сходилась бы с показанными траншами.
- * Здесь всё считается из одного снимка.
- */
 function lossHeadroom(tranches: TrancheState[], vault: VaultState): bigint {
     const cap = (vault.principalDeposited * BigInt(vault.maxLossBps)) / 10000n;
     const byMandate = cap > vault.cumulativeLoss ? cap - vault.cumulativeLoss : 0n;
@@ -87,30 +99,45 @@ function lossHeadroom(tranches: TrancheState[], vault: VaultState): bigint {
     return byMandate < byAssets ? byMandate : byAssets;
 }
 
-/** Пауза между обновлениями, отсчитывается от окончания предыдущего. */
-const REFRESH_GAP_MS = hasApiKey ? 15000 : 45000;
+function refreshGapMs(chain: ChainId): number {
+    if (chain in EVM_CHAINS) return 20000;
+    return hasApiKey ? 15000 : 45000;
+}
 
 export function useProtocol(
     pool: Pool,
     solanaAddress: string | null = null,
     evmAddress: string | null = null,
+    tonAddress?: string | null,
 ) {
     const chain = pool.chain;
     const addr = addrOf(pool);
-    const wallet = useTonAddress();
+    const tonLive = useTonAddress();
+    const wallet = tonAddress !== undefined ? tonAddress : tonLive;
     const [data, setData] = useState<ProtocolData | null>(null);
+    const [dataPool, setDataPool] = useState(pool);
+    const switched = dataPool !== pool;
+    if (switched) {
+        setDataPool(pool);
+        setData(null);
+    }
     const [error, setError] = useState<string | null>(null);
+
+    const [paused, setPaused] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
 
     const refresh = useCallback(async () => {
         setLoading(true);
         setError(null);
+        setPaused(null);
         try {
-            // На Solana состояние читается одним аккаунтом: там нет
-            // асинхронных сообщений, и весь пул лежит в одной структуре.
             if (chain === "solana") {
-                if (!solanaDeployed) return;
-                const v = await readSolanaVault();
+                if (!pool.vault) return;
+                // Cached for minutes upstream; fetched alongside the vault.
+                const [v, baseApy] = await Promise.all([
+                    readSolanaVault(pool.vault),
+                    readBaseApy(pool),
+                ]);
                 const tranches = v.tranches.map((t) => ({
                     totalAssets: t.totalAssets,
                     totalShares: t.totalShares,
@@ -121,13 +148,13 @@ export function useProtocol(
                     maxLossBps: v.mandate.maxLossBps,
                     withdrawDelay: v.mandate.withdrawDelay,
                 };
-                // Курса к SOL пока нет: на девнете базовый актив тестовый,
-                // а выдумывать курс хуже, чем показать суммы как есть.
+
                 const base = {
                     tranches,
                     vault,
                     headroom: lossHeadroom(tranches, vault),
                     rate: null,
+                    baseApy,
                 };
 
                 if (!solanaAddress) {
@@ -135,18 +162,42 @@ export function useProtocol(
                     return;
                 }
 
-                // Пул показываем сразу, кошелёк догружаем: это ещё несколько
-                // запросов, и держать экран пустым всё это время незачем.
                 setData({ ...base, wallet: null });
-                const w = await readSolanaWallet(solanaAddress, tranches);
+                if (!pool.solana) {
+                    throw new Error(t("This Solana vault is not deployed yet."));
+                }
+                const w = await readSolanaWallet(solanaAddress, tranches, pool.solana);
                 setData({ ...base, wallet: w });
                 return;
             }
 
-            // HyperEVM: состояние читается одним контрактом, потерь по
-            // мандату там нет — доли выводятся из стоимости пула заново.
-            if (chain === "hyperevm") {
-                const v = await readEvmVault();
+            if (chain in EVM_CHAINS) {
+                const evmPool: EvmPoolContracts = {
+                    chain,
+                    vault: pool.vault!,
+                    asset: pool.jettonMaster!,
+                    trancheTokens: pool.trancheMasters,
+                    ...(pool.wrap ? { wrap: { underlying: pool.wrap.underlying } } : {}),
+                };
+
+                let v: EvmVaultState;
+                let isPaused = false;
+                try {
+                    v = await readEvmVault(evmPool);
+                } catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    if (!/stale price/i.test(msg)) throw e;
+                    isPaused = true;
+                    const h = hoursUntilUsMarketOpen();
+                    const when =
+                        h <= 0
+                            ? t("shortly")
+                            : t("in about {count} hours", { count: h });
+                    setPaused(
+                        t("Markets are on pause - stocks trade on weekdays only. The pool is live; prices and values resume when the market reopens {when}.", { when }),
+                    );
+                    v = { nav: 0n, values: [0n, 0n, 0n], totalShares: [0n, 0n, 0n] };
+                }
                 const tranches = [0, 1, 2].map((i) => ({
                     totalAssets: v.values[i],
                     totalShares: v.totalShares[i],
@@ -157,21 +208,22 @@ export function useProtocol(
                     maxLossBps: 0,
                     withdrawDelay: pool.mandate.withdrawDelay,
                 };
-                // Потолка убытка нет, поэтому и ёмкости нет: показывать её
-                // нулём честнее, чем выдумывать.
-                const base = { tranches, vault, headroom: 0n, rate: null };
 
-                if (!evmAddress) {
+                const base = { tranches, vault, headroom: 0n, rate: null, baseApy: null };
+
+                if (isPaused || !evmAddress) {
                     setData({ ...base, wallet: null });
                     return;
                 }
                 setData({ ...base, wallet: null });
-                const w = await readEvmWallet(evmAddress);
+                const w = await readEvmWallet(evmPool, evmAddress);
                 setData({
                     ...base,
                     wallet: {
                         balance: w.balance,
                         allowance: w.allowance,
+                        underlyingBalance: w.underlyingBalance,
+                        underlyingAllowance: w.underlyingAllowance,
                         positions: [0, 1, 2]
                             .filter((i) => w.shares[i] > 0n || w.tickets[i].shares > 0n)
                             .map((i) => ({
@@ -187,6 +239,7 @@ export function useProtocol(
             }
 
             if (!pool.deployed) return;
+            const apyPromise = readBaseApy(pool);
             const vaultAddr = addr.vault();
             const tranches: TrancheState[] = [];
             for (const t of TRANCHES) {
@@ -194,15 +247,12 @@ export function useProtocol(
             }
             const vault = await readVaultState(vaultAddr);
             const headroom = lossHeadroom(tranches, vault);
+            const baseApy = await apyPromise;
 
-            // Пул показываем сразу, не дожидаясь кошелька: это ещё несколько
-            // секунд запросов, и держать экран пустым всё это время незачем.
-            // Курс базового актива к GRAM. У стейбла его нет — и выдумывать
-            // нельзя: доллары в GRAM пересчитываются только через рынок.
             const ratePool = addr.assetPool();
             const rate = ratePool ? await readAssetRate(ratePool, addr.jettonMaster()) : null;
 
-            setData({ tranches, vault, headroom, rate, wallet: null });
+            setData({ tranches, vault, headroom, rate, baseApy, wallet: null });
             if (!wallet) {
                 return;
             }
@@ -211,8 +261,6 @@ export function useProtocol(
             const jettonWallet = await readJettonWallet(addr.jettonMaster(), owner);
             const balance = await readJettonBalance(jettonWallet);
 
-            // Последовательно, а не Promise.all: залп упирается в лимит
-            // публичного RPC и возвращает отказы вместо данных.
             const positions: MyPosition[] = [];
             for (const t of TRANCHES) {
                 const master = addr.trancheMaster(t.id);
@@ -221,7 +269,6 @@ export function useProtocol(
                 const shareWallet = await readJettonWallet(master, owner);
                 const shares = await readJettonBalance(shareWallet);
 
-                // Заявка есть не всегда: она появляется только после сжигания.
                 const ticket = await readTicketAddress(vaultAddr, owner, t.id);
                 const pending = await readTicket(ticket);
                 const pendingShares = pending?.pendingShares ?? 0n;
@@ -238,45 +285,57 @@ export function useProtocol(
                 });
             }
 
-            setData({ tranches, vault, headroom, rate, wallet: { balance, jettonWallet, positions } });
+            setData({ tranches, vault, headroom, rate, baseApy, wallet: { balance, jettonWallet, positions } });
         } catch (e) {
-            // Публичные RPC регулярно отвечают 429 — показываем это как есть,
-            // а не как «протокол сломался».
-            setError(e instanceof Error ? e.message : 'Не удалось прочитать данные сети');
+            const raw = e instanceof Error ? e.message : 'Could not read network data';
+
+            const limited = /429|rate limit|too many requests/i.test(raw);
+
+            const stalePrice = /stale price/i.test(raw);
+            setError(
+                stalePrice
+                    ? 'Price feed is paused - the stock market is closed. Live values resume when it reopens.'
+                    : limited
+                        ? 'The public node is rate-limiting us. Numbers may be a little behind; the next refresh usually gets through.'
+                        : raw,
+            );
         } finally {
             setLoading(false);
         }
-    }, [wallet, pool, solanaAddress, evmAddress]);
-
-    // Данные прошлой сети должны исчезнуть сразу, а не висеть до первого
-    // ответа новой: цифры чужого пула под чужой вкладкой хуже пустоты.
-    useEffect(() => {
-        setData(null);
-    }, [pool]);
+    }, [wallet, pool, solanaAddress, evmAddress, tonAddress]);
 
     useEffect(() => {
         let stopped = false;
         let timer: ReturnType<typeof setTimeout>;
 
-        // Отсчёт от ОКОНЧАНИЯ прошлого обновления, а не по расписанию.
-        // На публичном узле без ключа полный проход занимает секунды, и
-        // фиксированный интервал накладывал бы обновления друг на друга,
-        // держа узел под постоянной нагрузкой.
+        let waiting = false;
         const loop = async () => {
+            if (document.hidden) {
+                waiting = true;
+                return;
+            }
             await refresh();
-            if (!stopped) timer = setTimeout(() => void loop(), REFRESH_GAP_MS);
+            if (!stopped) timer = setTimeout(() => void loop(), refreshGapMs(pool.chain));
         };
+        const onVisible = () => {
+            if (document.hidden || !waiting || stopped) return;
+            waiting = false;
+            void loop();
+        };
+        document.addEventListener("visibilitychange", onVisible);
         void loop();
 
         return () => {
             stopped = true;
             clearTimeout(timer);
+            document.removeEventListener("visibilitychange", onVisible);
         };
     }, [refresh]);
 
     return {
-        data,
+        data: switched ? null : data,
         error,
+        paused,
         loading,
         refresh,
         network: pool.network,

@@ -1,7 +1,7 @@
 {
-  "url": "https://honest-books-allow.loca.lt",
+  "url": "https://app.resu.finance",
   "name": "Resu",
-  "iconUrl": "https://raw.githubusercontent.com/resufi/resu-token-meta/refs/heads/main/resu-jetton-icon.png",
-  "termsOfUseUrl": "https://honest-books-allow.loca.lt",
-  "privacyPolicyUrl": "https://honest-books-allow.loca.lt"
+  "iconUrl": "https://app.resu.finance/icon.png",
+  "termsOfUseUrl": "https://app.resu.finance",
+  "privacyPolicyUrl": "https://app.resu.finance"
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isTelegram, supports, tg, type TelegramWebApp } from "../lib/telegram.ts";
+import { useTheme } from "./useTheme.ts";
 
 const ROOT_VARS = {
 	viewport: "--tg-viewport",
@@ -43,13 +44,6 @@ export function useTelegram(): { inTelegram: boolean } {
 		app.expand();
 
 		if (supports("7.7")) app.disableVerticalSwipes?.();
-		if (supports("6.1")) {
-			const bg = token("--bg");
-			app.setHeaderColor?.(bg);
-			app.setBackgroundColor?.(bg);
-			if (supports("7.10")) app.setBottomBarColor?.(bg);
-		}
-
 		const apply = () => applyMetrics(app);
 		apply();
 
@@ -62,6 +56,16 @@ export function useTelegram(): { inTelegram: boolean } {
 			for (const e of events) app.offEvent(e, apply);
 		};
 	}, []);
+
+	const theme = useTheme();
+	useEffect(() => {
+		const app = tg();
+		if (!app || !supports("6.1")) return;
+		const bg = token("--bg");
+		app.setHeaderColor?.(bg);
+		app.setBackgroundColor?.(bg);
+		if (supports("7.10")) app.setBottomBarColor?.(bg);
+	}, [theme]);
 
 	return { inTelegram };
 }

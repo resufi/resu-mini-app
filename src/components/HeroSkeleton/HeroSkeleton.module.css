@@ -1,53 +1,26 @@
-.wrap {
+.line,
+.input,
+.button,
+.ghost,
+.block {
 	animation: pulse 1.4s ease-in-out infinite;
 }
 
-.hero {
-	display: grid;
-	grid-template-columns: 1fr 320px;
-	gap: var(--s7);
-	align-items: start;
+.ghost {
+	color: transparent;
+	background: var(--ghost);
+	border-radius: 4px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
 }
 
-@media (max-width: 900px) {
-	.hero {
-		grid-template-columns: 1fr;
-		gap: var(--s6);
-	}
+.hidden {
+	color: transparent;
 }
 
-.wf {
-	display: grid;
-	gap: var(--s5);
-}
-
-.stack {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-height: 360px;
-}
-
-@media (max-width: 780px) {
-	.stack {
-		min-height: 300px;
-	}
-}
-
-.band {
-	flex: 1 1 0;
-	min-height: 76px;
-	background: var(--raise);
-}
-
-.bar {
-	height: 2px;
-	background: var(--line);
-}
-
-.side {
-	display: grid;
-	gap: var(--s6);
+.block.block {
+	background: var(--ghost);
+	cursor: default;
 }
 
 .panel {
@@ -57,24 +30,24 @@
 
 .line {
 	height: 20px;
-	background: linear-gradient(var(--raise), var(--raise)) center / 100% 13px
+	background: linear-gradient(var(--ghost), var(--ghost)) center / 100% 13px
 		no-repeat;
 }
 
 .input {
 	height: 55px;
-	background: linear-gradient(var(--raise), var(--raise)) center / 100% 38px
+	background: linear-gradient(var(--ghost), var(--ghost)) center / 100% 38px
 		no-repeat;
 }
 
 .button {
 	height: 47px;
-	background: var(--raise);
+	background: var(--ghost);
 	border-radius: var(--radius);
 }
 
 .details {
-	margin-top: var(--s8);
+	margin-top: var(--s6);
 	padding-top: var(--s5);
 	border-top: 1px solid var(--line);
 }
@@ -87,4 +60,8 @@
 	50% {
 		opacity: 0.55;
 	}
+}
+
+:root {
+	--ghost: color-mix(in srgb, var(--fg) 9%, transparent);
 }

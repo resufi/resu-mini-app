@@ -1,5 +1,5 @@
-
 import './polyfills';
+import { useLang } from './i18n/index.ts';
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
@@ -7,10 +7,20 @@ import { THEME, TonConnectUIProvider } from '@tonconnect/ui-react';
 import App from './App';
 import './styles/tokens.css';
 import { env } from "./lib/env.ts";
+import { useTheme } from "./hooks/useTheme.ts";
+import { useRoute } from "./lib/route.ts";
+import { DocsPage } from "./components/Docs/DocsPage.tsx";
+import { AccountPage } from "./components/Account/AccountPage.tsx";
+import { initAnalytics } from "./lib/analytics/initAnalytics.ts";
+import { useTelegram } from "./hooks/useTelegram.ts";
+import { initChartPalette } from "./lib/chartPalette.ts";
 import { TWA_RETURN_URL } from "./lib/site.ts";
 import { installTelegramMock } from "./lib/telegramMock.ts";
 
 installTelegramMock();
+
+initAnalytics();
+initChartPalette();
 
 const manifestUrl =
 	env("VITE_TONCONNECT_MANIFEST_URL") ??
@@ -20,18 +30,36 @@ const manifestUrl =
 		window.location.origin,
 	).toString();
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode>
+function Root() {
+    const theme = useTheme();
+    const route = useRoute();
+    const lang = useLang();
+    useTelegram();
+
+    return (
         <TonConnectUIProvider
             manifestUrl={manifestUrl}
-            uiPreferences={{ theme: THEME.LIGHT }}
+            language={lang === "ru" ? "ru" : "en"}
+            uiPreferences={{ theme: theme === "dark" ? THEME.DARK : THEME.LIGHT }}
             actionsConfiguration={
                 TWA_RETURN_URL
                     ? { twaReturnUrl: TWA_RETURN_URL as `${string}://${string}` }
                     : undefined
             }
         >
-            <App />
+            {route.kind === "app" ? (
+                <App />
+            ) : route.kind === "account" ? (
+                <AccountPage />
+            ) : (
+                <DocsPage route={route} />
+            )}
         </TonConnectUIProvider>
+    );
+}
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+        <Root />
     </React.StrictMode>,
 );

@@ -1,0 +1,28 @@
+{
+  "network": "mainnet",
+  "deployedAt": "2026-12-06T21:20:49.483Z",
+  "programId": "7PMAdjm8ZxkShLDzSfSuWLErNFGe6eUB1s1iNWEmchqN",
+  "vault": "DXhN8NjkDHDsvhndFDeCrT5C5pj1atQoQGNaKRSm7nHi",
+  "assetVault": "7MDgSsLp6p537TBRgsFnjN3rcXxxYnekmLqTbYwrwJwq",
+  "registry": "F495qzSKwnxPZqdQVr1YG44fBLNjeeD1LcWEwown55Ta",
+  "assetMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "trancheMints": [
+    "Bf84uzBeu81qVxC1PNrvBHsWt6mXAeLjnJnRCECoG9M7",
+    "EFRzfr5NvzyNsJMHtwxKiTSbfDHMSn12iGdhhPtjkY9B",
+    "Hv5jbsceE5vRtoqqNh4aQvvS5DSGVA7mmahBg4P11p1h"
+  ],
+  "mandate": {
+    "maxLossBps": 3000,
+    "withdrawDelay": 259200,
+    "seniorFeeBps": 200,
+    "seniorFeeToMezzBps": 300,
+    "mezzFeeBps": 0
+  },
+  "strategy": {
+    "enabled": true,
+    "program": "MFv2hWf31Z9kbCa1snEPYctwafyhdvnV7FZnsebVacA",
+    "group": "4qp6Fx6tnZkY5Wropq9wUYgtFxXKwE6viZxFHg3rdAG8",
+    "bank": "2s37akK2eyBbp8DZgCm7RtsaEz8eJP3Nxd4urLHQv7yB",
+    "marginfiAccount": "EK4CnhrCCirkxsoeyri8VBsCqMWUV44txV9hwFvuuoAg"
+  }
+}

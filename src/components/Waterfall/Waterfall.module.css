@@ -10,8 +10,6 @@
 }
 
 .headline {
-	/* Шапка выровнена по левому краю ради переключателей, но строка
-	   заголовка тянется на всю ширину: объём пула стоит справа. */
 	justify-self: stretch;
 	display: flex;
 	align-items: baseline;
@@ -34,11 +32,6 @@
 	min-height: 360px;
 }
 
-@media (max-width: 780px) {
-	.stack {
-		min-height: 300px;
-	}
-}
 
 .band {
 	display: grid;
@@ -62,21 +55,12 @@
 	background: transparent;
 }
 
-.band:hover {
-	background: color-mix(in srgb, var(--brand) 7%, transparent);
-}
-
 .band.on {
 	background: color-mix(in srgb, var(--brand) 14%, transparent);
 	box-shadow: inset 3px 0 0 var(--brand);
 }
 
 .name {
-	/*
-	 * Блоком явно. Раньше строку держал `display: flex`, стоявший здесь ради
-	 * цветной точки; без него строчный span съезжал к описанию, а его
-	 * вертикальный отступ не применялся.
-	 */
 	display: block;
 	font-size: 15px;
 }
@@ -90,14 +74,28 @@
 
 .figures {
 	display: grid;
-	gap: var(--s1);
+	gap: 2px;
 	justify-items: end;
 	text-align: right;
 }
 
+.caption {
+	font-size: 11px;
+	letter-spacing: 0.02em;
+	color: var(--muted);
+	text-transform: uppercase;
+}
+
 .rate {
-	font-size: 22px;
+	font-size: 20px;
 	line-height: 1.1;
+}
+
+.rateWord {
+	font-family: var(--mono);
+	font-size: 17px;
+	line-height: 1.25;
+	text-wrap: balance;
 }
 
 .pool {
@@ -124,4 +122,61 @@
 	margin: 0;
 	font-size: 13px;
 	color: var(--muted);
+}
+
+.feed {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.feedMark {
+	flex: none;
+	width: 13px;
+	height: 13px;
+	color: #375bd2;
+}
+
+.feedLink {
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	transition: color 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.band:hover {
+		background: color-mix(in srgb, var(--brand) 7%, transparent);
+	}
+
+	.feedLink:hover {
+		color: var(--brand);
+	}
+}
+
+@media (max-width: 780px) {
+	.stack {
+		min-height: 0;
+	}
+
+	.band {
+		flex: 0 0 auto;
+		gap: var(--s2) var(--s4);
+		padding: var(--s4);
+	}
+
+	.rate {
+		font-size: 18px;
+	}
+
+	.rateWord {
+		font-size: 15px;
+	}
+
+	.band .name {
+		font-size: 14px;
+	}
 }

@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import {
 	connectStandard,
 	disconnectStandard,
 	findInstalled,
 	isMobile,
+	restoreStandard,
 	signAndSendStandard,
 	watchInstalled,
 	WALLETS,
 	type WalletDef,
 	type WalletId,
 } from "../lib/wallets.ts";
-import { connectWalletConnect, type WcSession } from "../lib/walletconnect.ts";
+import {
+	connectWalletConnect,
+	restoreWalletConnect,
+	type WcSession,
+} from "../lib/walletconnect.ts";
+import { preflight } from "../lib/solanaTx.ts";
+import { rememberAddress } from "../lib/addressMemory.ts";
+import { t } from "../i18n/index.ts";
 
 const STORAGE_KEY = "resu:solana-wallet";
 
@@ -26,6 +34,43 @@ export function useSolanaWallet() {
 
 	useEffect(() => watchInstalled(() => setTick((t) => t + 1)), []);
 
+	// A reload must not cost the connection. Wallet-standard wallets can be
+	// re-authorized silently, and WalletConnect keeps its session in storage;
+	// restore once per remembered id and stay disconnected on any failure.
+	const attempted = useRef<WalletId | null>(null);
+
+	useEffect(() => {
+		let remembered: string | null = null;
+		try {
+			remembered = localStorage.getItem(STORAGE_KEY);
+		} catch {
+		}
+		const id = remembered as WalletId | null;
+		if (!id || attempted.current === id) return;
+
+		if (id === "walletconnect") {
+			attempted.current = id;
+			void restoreWalletConnect()
+				.then((s) => {
+					if (s) setWc(s);
+				})
+				.catch(() => undefined);
+			return;
+		}
+
+		// Injected wallets may register after mount; retry as they appear.
+		const def = WALLETS.find((w) => w.id === id);
+		const installed = def ? findInstalled(def) : null;
+		if (!installed) return;
+
+		attempted.current = id;
+		void restoreStandard(installed)
+			.then((account) => {
+				if (account) setStandard({ wallet: installed, account });
+			})
+			.catch(() => undefined);
+	}, [tick]);
+
 	const entries: WalletEntry[] = WALLETS.map((def) => ({
 		...def,
 		installed: def.id === "walletconnect" ? true : findInstalled(def) !== null,
@@ -33,6 +78,10 @@ export function useSolanaWallet() {
 	void tick;
 
 	const address = standard?.account.address ?? wc?.address ?? null;
+
+	useEffect(() => {
+		if (address) rememberAddress("solana", address);
+	}, [address]);
 
 	const connect = useCallback(async (id: WalletId) => {
 		const def = WALLETS.find((w) => w.id === id)!;
@@ -57,7 +106,7 @@ export function useSolanaWallet() {
 			} catch {
 			}
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : "Не удалось подключиться";
+			const msg = e instanceof Error ? e.message : t("Could not connect");
 
 			setError(/reject|denied|cancel|closed/i.test(msg) ? null : msg);
 		} finally {
@@ -70,6 +119,7 @@ export function useSolanaWallet() {
 		if (wc) await wc.disconnect().catch(() => undefined);
 		setStandard(null);
 		setWc(null);
+		rememberAddress("solana", null);
 		try {
 			localStorage.removeItem(STORAGE_KEY);
 		} catch {
@@ -78,6 +128,20 @@ export function useSolanaWallet() {
 
 	const signAndSend = useCallback(
 		async (transaction: Uint8Array): Promise<string> => {
+			if (!wc && !standard) throw new Error("Wallet not connected");
+
+			// Simulate on our side first. When the wallet's own simulation fails it
+			// shows a "this dApp may be malicious" screen; catching it here turns
+			// that into a readable error. A network hiccup must not block the send -
+			// only a real simulation failure does.
+			try {
+				await preflight(transaction);
+			} catch (e) {
+				if (e instanceof Error && e.message.startsWith("Transaction would fail")) {
+					throw e;
+				}
+			}
+
 			if (wc) return wc.signAndSend(transaction);
 			if (standard) {
 				const sig = await signAndSendStandard(
@@ -87,7 +151,7 @@ export function useSolanaWallet() {
 				);
 				return bs58(sig);
 			}
-			throw new Error("Кошелёк не подключён");
+			throw new Error("Wallet not connected");
 		},
 		[standard, wc],
 	);

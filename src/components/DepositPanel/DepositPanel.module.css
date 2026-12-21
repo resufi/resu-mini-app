@@ -28,10 +28,6 @@
 	cursor: pointer;
 }
 
-.balance:hover:not(:disabled) {
-	color: var(--fg);
-}
-
 .balance:disabled {
 	cursor: default;
 	text-decoration: none;
@@ -65,17 +61,36 @@
 	background: var(--brand);
 	color: white;
 	border: 1px solid var(--brand);
-	border-radius: var(--radius);
+
+	border-radius: 999px;
 	cursor: pointer;
-	transition: opacity 120ms ease;
+	transition:
+		opacity 120ms ease,
+		transform 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.submit:hover:not(:disabled) {
+.submit:active:not(:disabled) {
+	transform: scale(0.97);
+	transition-duration: 90ms;
 }
 
 .submit:disabled {
 	opacity: 0.35;
 	cursor: not-allowed;
+}
+
+.wrapRow {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--s3);
+	font-size: 13px;
+	color: var(--muted);
+}
+
+.wrapActions {
+	display: flex;
+	gap: var(--s4);
 }
 
 .problem,
@@ -84,4 +99,14 @@
 	margin: 0;
 	font-size: 13px;
 	color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.balance:hover:not(:disabled) {
+		color: var(--brand);
+	}
+
+	.submit:hover:not(:disabled) {
+
+	}
 }

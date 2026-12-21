@@ -76,8 +76,30 @@ export async function connectStandard(w: Wallet): Promise<WalletAccount> {
 	};
 	const { accounts } = await feature.connect();
 	const account = accounts.find((a) => a.chains.includes(solanaChain())) ?? accounts[0];
-	if (!account) throw new Error("Кошелёк не вернул ни одного счёта");
+	if (!account) throw new Error("The wallet returned no accounts");
 	return account;
+}
+
+/**
+ * Re-attach to a wallet that authorized this origin earlier, without a
+ * prompt. Wallets that publish their authorized accounts do so directly;
+ * `standard:connect` also accepts `silent: true` to re-authorize quietly.
+ */
+export async function restoreStandard(w: Wallet): Promise<WalletAccount | null> {
+	const pick = (accounts: readonly WalletAccount[]) =>
+		accounts.find((a) => a.chains.includes(solanaChain())) ?? accounts[0] ?? null;
+
+	const known = pick(w.accounts);
+	if (known) return known;
+
+	const feature = w.features[CONNECT] as {
+		connect: (input?: { silent?: boolean }) => Promise<{ accounts: readonly WalletAccount[] }>;
+	};
+	try {
+		return pick((await feature.connect({ silent: true })).accounts);
+	} catch {
+		return null;
+	}
 }
 
 export async function disconnectStandard(w: Wallet): Promise<void> {

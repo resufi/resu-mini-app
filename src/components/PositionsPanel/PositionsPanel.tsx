@@ -6,15 +6,18 @@ import { fmtAmount, fmtDuration, toGram } from "../../lib/format.ts";
 import { burnMessage, claimMessage, BURN_TON, CLAIM_TON } from "../../lib/payloads.ts";
 import { MyPosition, ProtocolData } from "../../hooks/useProtocol.ts";
 import css from "./PositionsPanel.module.css";
+import { t } from "../../i18n/index.ts";
 
 type Props = {
 	data: ProtocolData;
 	withdrawDelay: number;
-	/** Тикеры базового актива и монеты: у каждой сети свои. */
+
 	asset: string;
 	unit: string;
-	/** Знаков у базового актива: девять у tsTON, шесть у tsUSDe. */
+
 	decimals: number;
+	/** Tranche share decimals; defaults to `decimals` when the pool omits them. */
+	shareDecimals?: number;
 	onDone: () => void;
 };
 
@@ -24,16 +27,16 @@ export function PositionsPanel({
 	asset,
 	unit,
 	decimals,
+	shareDecimals,
 	onDone,
 }: Props) {
-	// Пустой блок «позиций нет» — это шум. Просто не показываем ничего.
 	if (!data.wallet || data.wallet.positions.length === 0) {
 		return null;
 	}
 
 	return (
 		<section className={css.panel}>
-			<h2 className={css.title}>Your positions</h2>
+			<h2 className={css.title}>{t("Your positions")}</h2>
 			<div className={css.list}>
 				{data.wallet.positions.map((p) => (
 					<PositionRow
@@ -43,6 +46,7 @@ export function PositionsPanel({
 						asset={asset}
 						unit={unit}
 						decimals={decimals}
+						shareDecimals={shareDecimals}
 						withdrawDelay={withdrawDelay}
 						onDone={onDone}
 					/>
@@ -58,6 +62,7 @@ function PositionRow({
 	asset,
 	unit,
 	decimals,
+	shareDecimals,
 	withdrawDelay,
 	onDone,
 }: {
@@ -66,6 +71,7 @@ function PositionRow({
 	asset: string;
 	unit: string;
 	decimals: number;
+	shareDecimals?: number;
 	withdrawDelay: number;
 	onDone: () => void;
 }) {
@@ -73,16 +79,14 @@ function PositionRow({
 	const wallet = useTonAddress();
 	const [busy, setBusy] = useState(false);
 	const meta = TRANCHES[pos.trancheId];
+	// Shares are separate jetton masters; they need not match the asset.
+	const sd = BigInt(shareDecimals ?? decimals);
 
-	// Адреса есть только у TON-позиций; на Solana они выводятся при сборке
-	// транзакции, и эти кнопки там не показываются.
 	const { shareWallet, ticket } = pos;
 	const now = Math.floor(Date.now() / 1000);
 	const matured = pos.pendingShares > 0n && now >= pos.unlockAt;
 	const waiting = pos.pendingShares > 0n && !matured;
 
-	// Адресат зависит от действия: сжигание идёт в кошелёк жетона транша,
-	// получение денег — в контракт заявки. Это разные контракты.
 	async function send(to: Address, payload: string, ton: bigint) {
 		setBusy(true);
 		try {
@@ -101,10 +105,7 @@ function PositionRow({
 			<div className={css.main}>
 				<span className="muted small">{meta.name}</span>
 				<div className={css.figures}>
-					{/* GRAM первым числом намеренно. Учёт ведётся в tsTON, и
-                        рост самого tsTON в наши цифры не попадает: senior
-                        видел бы уменьшающийся остаток и читал его как убыток,
-                        хотя в GRAM он в плюсе. */}
+
 					<div className={`${css.value} num`}>
 						{rate === null
 							? fmtAmount(pos.valueNow, 2, BigInt(decimals))
@@ -113,15 +114,14 @@ function PositionRow({
 					</div>
 					<div className="muted small num">
 						{rate === null ? null : <>{fmtAmount(pos.valueNow, 4, BigInt(decimals))} {asset} · </>}
-						{fmtAmount(pos.shares + pos.pendingShares, 4, BigInt(decimals))} shares
+						{t("{amount} shares", { amount: fmtAmount(pos.shares + pos.pendingShares, 4, sd) })}
 					</div>
 				</div>
 			</div>
 
 			{waiting && (
 				<p className={css.hint}>
-					{fmtAmount(pos.pendingShares, 4, BigInt(decimals))} exiting · available in{" "}
-					{fmtDuration(pos.unlockAt - now)}
+					{t("{amount} exiting · available in {time}", { amount: fmtAmount(pos.pendingShares, 4, sd), time: fmtDuration(pos.unlockAt - now) })}
 				</p>
 			)}
 
@@ -140,7 +140,7 @@ function PositionRow({
 							)
 						}
 					>
-						Withdraw
+						{t("Withdraw")}
 					</button>
 				)}
 				{matured && ticket && (
@@ -155,15 +155,14 @@ function PositionRow({
 							)
 						}
 					>
-						Claim
+						{t("Claim")}
 					</button>
 				)}
 			</div>
 
 			{pos.shares > 0n && pos.pendingShares === 0n && (
 				<p className={css.hint}>
-					Shares are transferable · withdrawal takes{" "}
-					{fmtDuration(withdrawDelay)}
+					{t("Shares are transferable · withdrawal takes {time}", { time: fmtDuration(withdrawDelay) })}
 				</p>
 			)}
 		</div>

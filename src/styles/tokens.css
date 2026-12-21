@@ -1,14 +1,23 @@
-
-
 :root {
+	--tg-viewport: 100dvh;
+	--tg-viewport-stable: 100dvh;
+	--tg-safe-top: 0px;
+	--tg-safe-bottom: 0px;
+	--tg-safe-left: 0px;
+	--tg-safe-right: 0px;
+
 	color-scheme: light;
 
-	--bg: #fbfbfa;
-	--fg: #101010;
-	--muted: #8a8a85;
-	--line: #e6e6e1;
-	--raise: #f2f2ef;
-	--accent: #12100e;
+	--bg: #f2eee6;
+	--invert-bg: #22201d;
+	--invert-fg: #ede8df;
+	--invert-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .95  0 0 0 0 .92  0 0 0 0 .86  0 0 0 .05 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+	--grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .4  0 0 0 0 .38  0 0 0 0 .34  0 0 0 .07 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+	--fg: #1c1a17;
+	--muted: #8a8478;
+	--line: #d9d3c7;
+	--raise: #e9e4d9;
+	--accent: #1c1a17;
 	--accent-fg: #ffffff;
 
 	--junior: #c0553c;
@@ -17,6 +26,18 @@
 
 	--brand: #a684ff;
 	--brand-fg: #12100e;
+	--brand-vivid: #8a5bff;
+	--switch-bg: #f6f0e6;
+
+	--tour-overlay: rgb(28 26 23 / 62%);
+
+	--logo-fill: #ffffff;
+	--logo-stroke: #1b1b19;
+	--logo-brand: #a684ff;
+
+	--logo-stroke-w: 5;
+	--logo-vector-effect: none;
+	--logo-rendering: auto;
 
 	--s1: 4px;
 	--s2: 8px;
@@ -32,30 +53,106 @@
 	--mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 	--sans:
 		-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+}
 
-	/* Заполняются из Telegram WebApp в useTelegram; вне Telegram остаются нулями. */
-	--tg-viewport: 100dvh;
-	--tg-viewport-stable: 100dvh;
-	--tg-safe-top: 0px;
-	--tg-safe-bottom: 0px;
-	--tg-safe-left: 0px;
-	--tg-safe-right: 0px;
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+
+		--bg: #22201d;
+		--invert-bg: #f2eee6;
+		--invert-fg: #1c1a17;
+		--invert-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .4  0 0 0 0 .38  0 0 0 0 .34  0 0 0 .07 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+		--grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .95  0 0 0 0 .92  0 0 0 0 .86  0 0 0 .05 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+		--fg: #ede8df;
+		--muted: #8f897e;
+		--line: #36332e;
+		--raise: #2b2925;
+		--accent: #ede8df;
+		--accent-fg: #22201d;
+
+		--junior: #d9674b;
+		--mezz: #c79a2e;
+		--senior: #43a07c;
+
+		--brand: #a684ff;
+		--brand-fg: #15140f;
+		--brand-vivid: #9b72ff;
+		--switch-bg: var(--raise);
+
+		--tour-overlay: rgb(10 9 8 / 72%);
+
+		--logo-fill: #121210;
+		--logo-stroke: #ededea;
+
+		--logo-brand: color-mix(in srgb, var(--brand) 82%, #12100e);
+
+		--logo-stroke-w: 1.25px;
+		--logo-vector-effect: non-scaling-stroke;
+		--logo-rendering: geometricPrecision;
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+
+	--bg: #22201d;
+	--invert-bg: #f2eee6;
+	--invert-fg: #1c1a17;
+	--invert-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .4  0 0 0 0 .38  0 0 0 0 .34  0 0 0 .07 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+	--grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .95  0 0 0 0 .92  0 0 0 0 .86  0 0 0 .05 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+	--fg: #ede8df;
+	--muted: #8f897e;
+	--line: #36332e;
+	--raise: #2b2925;
+	--accent: #ede8df;
+	--accent-fg: #22201d;
+
+	--junior: #d9674b;
+	--mezz: #c79a2e;
+	--senior: #43a07c;
+
+	--brand: #a684ff;
+	--brand-fg: #15140f;
+	--brand-vivid: #9b72ff;
+	--switch-bg: var(--raise);
+
+	--tour-overlay: rgb(10 9 8 / 72%);
+
+	--logo-fill: #121210;
+	--logo-stroke: #ededea;
+
+	--logo-brand: color-mix(in srgb, var(--brand) 82%, #12100e);
+
+	--logo-stroke-w: 1.25px;
+	--logo-vector-effect: non-scaling-stroke;
+	--logo-rendering: geometricPrecision;
 }
 
 * {
 	box-sizing: border-box;
 }
 
+html {
+	scrollbar-gutter: stable;
+	-webkit-text-size-adjust: 100%;
+}
+
 body {
-	margin: 0;
-	/* В Telegram потяг за край закрывает мини-апп — гасим отскок. */
 	overscroll-behavior-y: none;
-	background: var(--bg);
+	margin: 0;
+	background: var(--bg) var(--grain) 0 0 / 200px;
 	color: var(--fg);
 	font-family: var(--sans);
 	font-size: 15px;
 	line-height: 1.5;
 	-webkit-font-smoothing: antialiased;
+}
+
+button,
+a,
+summary {
+	-webkit-tap-highlight-color: transparent;
 }
 
 code {
@@ -83,8 +180,17 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	* {
-		transition: none !important;
+	*,
+	*::before,
+	*::after {
 		animation: none !important;
+		transition-property: opacity, color, background-color, border-color, box-shadow,
+			fill, stroke !important;
+		transition-duration: 120ms !important;
 	}
 }
+
+:root { --chart-senior: var(--senior); --chart-mezz: var(--mezz); --chart-junior: var(--junior); }
+:root[data-chart="classic"] { --chart-senior: #4b3a9e; --chart-mezz: #8a5bff; --chart-junior: #c9a8ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-chart="classic"] { --chart-senior: #c9b8ff; --chart-mezz: #9b72ff; --chart-junior: #6b4fd8; } }
+:root[data-theme="dark"][data-chart="classic"] { --chart-senior: #c9b8ff; --chart-mezz: #9b72ff; --chart-junior: #6b4fd8; }

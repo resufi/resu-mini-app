@@ -1,12 +1,8 @@
 import { DECIMALS } from './units.ts';
+import { t } from "../i18n/index.ts";
 
 const ONE = 10n ** DECIMALS;
 
-/**
- * Integer units -> display string, English conventions: comma groups
- * thousands, period marks the decimal. All arithmetic stays in bigint —
- * money never touches floating point.
- */
 export function fmtAmount(
     units: bigint,
     maxFractionDigits = 2,
@@ -23,22 +19,10 @@ export function fmtAmount(
 
     const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     const body = fracStr ? `${wholeStr}.${fracStr}` : wholeStr;
-    // U+2212 minus, not a hyphen: it lines up with digits in tabular figures.
+
     return negative ? `−${body}` : body;
 }
 
-/**
- * Display string -> integer units. Returns null for anything unparseable.
- *
- * Commas are stripped only when they sit in valid thousands positions.
- * Guessing would be dangerous: "1,5" means 1.5 to a European reader and
- * 15 to anyone stripping separators blindly, so it is rejected instead.
- *
- * Разрядность обязана прийти от пула. Это самое опасное место во всём
- * интерфейсе: здесь введённое человеком превращается в сумму перевода, и
- * девятка, применённая к шестизначному активу, отправила бы тысячу токенов
- * вместо одного — без ошибки, без предупреждения, деньгами пользователя.
- */
 export function parseAmount(
     input: string,
     decimals: bigint = DECIMALS,
@@ -67,30 +51,28 @@ export function fmtBps(bps: number): string {
     return `${bps / 100}%`;
 }
 
+/** A decimal fraction as a signed percentage: 0.0521 → "+5.21%". */
+export function fmtApy(fraction: number): string {
+    const pct = fraction * 100;
+    const sign = pct < 0 ? '−' : '+';
+    return `${sign}${Math.abs(pct).toFixed(2)}%`;
+}
+
 export function fmtDuration(seconds: number): string {
     const days = Math.round(seconds / 86400);
-    if (days >= 1) return days === 1 ? '1 day' : `${days} days`;
+    if (days >= 1) return t("{count} days", { count: days });
     const hours = Math.round(seconds / 3600);
-    return hours === 1 ? '1 hour' : `${hours} hours`;
+    return t("{count} hours", { count: hours });
 }
 
 export function shortAddress(a: string): string {
     return a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a;
 }
 
-/**
- * Asset units converted to GRAM.
- *
- * The protocol accounts in the staking token, so the token's own appreciation
- * never shows up in our share price. Without this conversion a senior holder
- * watches their share price drift down to 0.98 and reads it as a loss, while
- * in GRAM terms they are ahead.
- */
 export function toGram(units: bigint, rate: number): bigint {
     return (units * BigInt(Math.round(rate * 1e6))) / 1_000_000n;
 }
 
-/** Share price in asset units, four decimals. */
 export function sharePrice(totalAssets: bigint, totalShares: bigint): string {
     if (totalShares === 0n) return '1.0000';
     const scaled = (totalAssets * 10000n) / totalShares;

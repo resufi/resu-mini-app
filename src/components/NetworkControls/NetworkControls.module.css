@@ -7,6 +7,7 @@
 .wallet {
 	display: flex;
 	width: 168px;
+	max-width: 100%;
 }
 
 .wallet > * {
@@ -52,9 +53,25 @@
 	fill: #ffffff !important;
 }
 
-:global([data-tc-wallets-modal-container]),
-:global([data-tc-modal]) {
-	background: #ffffff !important;
-	color: var(--fg) !important;
-	border: 1px solid var(--fg) !important;
+@media (max-width: 560px) {
+	.controls {
+		gap: var(--s2);
+	}
+
+	.wallet {
+		width: 146px;
+	}
+
+	.wallet button,
+	.wallet :global([data-tc-connect-button]),
+	.wallet :global([data-tc-dropdown-button]) {
+		padding: 0 10px !important;
+	}
+}
+
+.wallet :global([data-tc-connect-button]),
+.wallet :global([data-tc-connect-button]):hover,
+.wallet :global([data-tc-dropdown-button]),
+.wallet :global([data-tc-dropdown-button]):hover {
+	transform: none !important;
 }

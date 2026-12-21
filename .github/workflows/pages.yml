@@ -43,6 +43,15 @@ jobs:
           VITE_TONCONNECT_MANIFEST_URL: ${{ secrets.VITE_TONCONNECT_MANIFEST_URL }}
           VITE_TON_ENDPOINT: ${{ secrets.VITE_TON_ENDPOINT }}
           VITE_TONCENTER_API_KEY: ${{ secrets.VITE_TONCENTER_API_KEY }}
+          VITE_SOLANA_NETWORK: ${{ secrets.VITE_SOLANA_NETWORK || 'devnet' }}
+          VITE_SOLANA_RPC: ${{ secrets.VITE_SOLANA_RPC }}
+          VITE_HYPEREVM_RPC: ${{ secrets.VITE_HYPEREVM_RPC }}
+          VITE_WALLETCONNECT_PROJECT_ID: ${{ secrets.VITE_WALLETCONNECT_PROJECT_ID }}
+          VITE_POINTS_API: https://points.resu.finance
+          VITE_MIXPANEL_TOKEN: ${{ secrets.VITE_MIXPANEL_TOKEN }}
+          VITE_ANALYTICS_IN_DEV: 'false'
+          VITE_TWA_RETURN_URL: ${{ secrets.VITE_TWA_RETURN_URL }}
+          VITE_SITE_URL: ${{ secrets.VITE_SITE_URL }}
 
         run: npm run build
 

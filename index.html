@@ -2,25 +2,40 @@
 <html lang="en">
     <head>
         <meta charset="UTF-8" />
-        <meta
-            name="viewport"
-            content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no"
-        />
-        <title>Resu — staking with a chosen risk tier</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+        <link rel="icon" href="/favicon.ico" sizes="any" />
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <title>Resu - choose your risk on any asset</title>
         <meta
             name="description"
-            content="Stake GRAM with a known loss limit. Pick a tranche: junior absorbs the first loss, senior is protected."
+            content="Risk-graded yield, built for tokenized real-world assets - and ETH, staking tokens and more. Deposit once and pick a tier: protected and steady, or aggressive and high-upside. Live on 7 chains."
         />
 
-                <meta property="og:title" content="Resu — results first, everything else later." />
+        <meta property="og:title" content="Resu - choose your risk on any asset" />
         <meta
             property="og:description"
-            content="Stake GRAM with a known loss limit. Pick a tranche: junior absorbs the first loss, senior is protected."
+            content="Risk-graded yield for tokenized stocks, ETH and staking assets. Pick a tier: protected and steady, or aggressive and high-upside."
         />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary" />
-
         <script src="https://telegram.org/js/telegram-web-app.js?57"></script>
+        <script>
+            // Apply the saved or OS theme before paint, so there is no flash.
+            (function () {
+                try {
+                    var t = localStorage.getItem("resu_theme");
+                    var tgScheme = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.colorScheme;
+                    if ((t !== "light" && t !== "dark") && (tgScheme === "light" || tgScheme === "dark")) t = tgScheme;
+                    if (t !== "light" && t !== "dark") {
+                        t = window.matchMedia("(prefers-color-scheme: dark)").matches
+                            ? "dark"
+                            : "light";
+                    }
+                    document.documentElement.dataset.theme = t;
+                } catch (e) {}
+            })();
+        </script>
     </head>
     <body>
         <div id="root"></div>

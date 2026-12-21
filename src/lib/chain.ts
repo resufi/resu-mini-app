@@ -1,4 +1,5 @@
-import { Address, TonClient, TupleBuilder } from '@ton/ton';
+import { Address, Cell, TupleBuilder, TupleReader, type TupleItem } from '@ton/core';
+import { Buffer } from 'buffer';
 
 import { env } from "./env.ts";
 
@@ -7,23 +8,93 @@ const TONCENTER = {
     testnet: 'https://testnet.toncenter.com/api/v2/jsonRPC',
 };
 
-// Сеть берётся из окружения, а не из артефакта пула: пулов на TON теперь
-// несколько, а узел у них общий.
 const NETWORK = (env("VITE_NETWORK") ?? "testnet") as "testnet" | "mainnet";
 
-const OVERRIDE = env("VITE_TON_ENDPOINT");
+const ENDPOINT = env("VITE_TON_ENDPOINT") ?? TONCENTER[NETWORK];
 const API_KEY = env("VITE_TONCENTER_API_KEY");
 
-let client: TonClient | null = null;
-
-export function getClient(): TonClient {
-    if (!client) {
-        client = new TonClient({
-            endpoint: OVERRIDE ?? TONCENTER[NETWORK],
-            apiKey: API_KEY,
-        });
+class RpcError extends Error {
+    constructor(message: string, readonly response: { status: number }) {
+        super(message);
     }
-    return client;
+}
+
+async function rpc<T>(method: string, params: Record<string, unknown>): Promise<T> {
+    const res = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(API_KEY ? { 'X-API-Key': API_KEY } : {}) },
+        body: JSON.stringify({ id: 1, jsonrpc: '2.0', method, params }),
+    });
+    const body = (await res.json().catch(() => null)) as { ok?: boolean; result?: T; error?: string } | null;
+    if (!res.ok || !body?.ok) throw new RpcError(body?.error ?? `toncenter ${res.status}`, { status: res.status });
+    return body.result as T;
+}
+
+const cellOf = (b64: string) => Cell.fromBoc(Buffer.from(b64, 'base64'))[0];
+
+function serializeArg(item: TupleItem): [string, string] {
+    if (item.type === 'int') return ['num', item.value.toString()];
+    if (item.type === 'slice') return ['tvm.Slice', item.cell.toBoc().toString('base64')];
+    if (item.type === 'cell') return ['tvm.Cell', item.cell.toBoc().toString('base64')];
+    throw new Error(`Unsupported get-method argument: ${item.type}`);
+}
+
+type RawEntry = [string, unknown];
+type RawObject = { '@type': string; number?: { number: string }; cell?: { bytes: string }; slice?: { bytes: string }; tuple?: { elements: RawObject[] }; list?: { elements: RawObject[] } };
+
+function parseObject(o: RawObject): TupleItem {
+    switch (o['@type']) {
+        case 'tvm.stackEntryNumber':
+            return { type: 'int', value: BigInt(o.number!.number) };
+        case 'tvm.stackEntryCell':
+            return { type: 'cell', cell: cellOf(o.cell!.bytes) };
+        case 'tvm.stackEntrySlice':
+            return { type: 'slice', cell: cellOf(o.slice!.bytes) };
+        case 'tvm.stackEntryTuple':
+            return { type: 'tuple', items: o.tuple!.elements.map(parseObject) };
+        case 'tvm.stackEntryList':
+            return { type: 'tuple', items: o.list!.elements.map(parseObject) };
+        default:
+            return { type: 'null' };
+    }
+}
+
+function parseEntry([kind, value]: RawEntry): TupleItem {
+    switch (kind) {
+        case 'num': {
+            const v = value as string;
+            return { type: 'int', value: v.startsWith('-') ? -BigInt(v.slice(1)) : BigInt(v) };
+        }
+        case 'cell':
+            return { type: 'cell', cell: cellOf((value as { bytes: string }).bytes) };
+        case 'slice':
+            return { type: 'slice', cell: cellOf((value as { bytes: string }).bytes) };
+        case 'builder':
+            return { type: 'builder', cell: cellOf((value as { bytes: string }).bytes) };
+        case 'tuple':
+        case 'list': {
+            const els = (value as { elements: RawObject[] }).elements;
+            return els.length ? { type: 'tuple', items: els.map(parseObject) } : { type: 'null' };
+        }
+        default:
+            return { type: 'null' };
+    }
+}
+
+async function runMethod(address: Address, method: string, args: TupleItem[] = []) {
+    const r = await rpc<{ exit_code: number; stack: RawEntry[] }>('runGetMethod', {
+        address: address.toString(),
+        method,
+        stack: args.map(serializeArg),
+    });
+    if (r.exit_code !== 0 && r.exit_code !== 1) throw new Error(`${method} exited with code ${r.exit_code}`);
+    return { stack: new TupleReader(r.stack.map(parseEntry)) };
+}
+
+async function getContractState(address: Address): Promise<{ state: 'active' | 'uninitialized' | 'frozen' }> {
+    const r = await rpc<{ state: string }>('getAddressInformation', { address: address.toString() });
+    const state = r.state === 'active' || r.state === 'frozen' ? r.state : 'uninitialized';
+    return { state };
 }
 
 const MIN_INTERVAL_MS = API_KEY ? 120 : 1100;
@@ -79,7 +150,7 @@ async function call(address: Address, method: string, args: (bigint | Address)[]
         if (typeof a === 'bigint') b.writeNumber(a);
         else b.writeAddress(a);
     }
-    return enqueue(() => getClient().runMethod(address, method, b.build()));
+    return enqueue(() => runMethod(address, method, b.build()));
 }
 
 const POOL_TOTAL_BALANCE_INDEX = 2;
@@ -93,7 +164,7 @@ export async function readAssetRate(pool: Address, master: Address): Promise<num
     if (rateCache && Date.now() - rateCache.at < RATE_TTL_MS) return rateCache.value;
 
     try {
-        const poolData = await enqueue(() => getClient().runMethod(pool, 'get_pool_full_data', []));
+        const poolData = await enqueue(() => runMethod(pool, 'get_pool_full_data', []));
         let backing: bigint | null = null;
         for (let i = 0; i <= POOL_TOTAL_BALANCE_INDEX; i++) {
             const item = poolData.stack.pop();
@@ -148,7 +219,7 @@ export async function readTicketAddress(vault: Address, owner: Address, trancheI
 export type TicketState = { pendingShares: bigint; unlockAt: number };
 
 export async function readTicket(ticket: Address): Promise<TicketState | null> {
-    const state = await enqueue(() => getClient().getContractState(ticket));
+    const state = await enqueue(() => getContractState(ticket));
     if (state.state !== 'active') return null;
 
     const res = await call(ticket, 'ticketData');
@@ -169,7 +240,7 @@ export async function readJettonWallet(master: Address, owner: Address): Promise
 }
 
 export async function readJettonBalance(wallet: Address): Promise<bigint> {
-    const state = await enqueue(() => getClient().getContractState(wallet));
+    const state = await enqueue(() => getContractState(wallet));
     if (state.state === 'uninitialized') return 0n;
     const res = await call(wallet, 'get_wallet_data');
     return res.stack.readBigNumber();

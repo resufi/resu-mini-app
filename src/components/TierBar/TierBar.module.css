@@ -1,0 +1,261 @@
+.wrap {
+	position: relative;
+	justify-self: stretch;
+	max-width: 480px;
+	padding: var(--s4) var(--s5);
+	border-radius: 22px;
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--fg) 6%, transparent),
+		0 2px 14px color-mix(in srgb, var(--brand) 22%, transparent);
+}
+
+.body {
+	display: grid;
+	gap: var(--s2);
+	transition: filter 320ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.locked .body {
+	filter: blur(5px);
+	opacity: 0.7;
+	user-select: none;
+	pointer-events: none;
+}
+
+.overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--fg);
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+
+.cta {
+	padding: 7px 16px;
+	font-size: 13px;
+	background: var(--invert-bg) var(--invert-grain) 0 0 / 200px;
+	color: var(--invert-fg);
+	border-radius: 999px;
+	transition:
+		box-shadow 320ms cubic-bezier(0.2, 0, 0, 1),
+		transform 320ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.overlay:focus-visible .cta {
+	outline: 2px solid var(--fg);
+	outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.overlay:hover .cta {
+		box-shadow: 0 4px 20px color-mix(in srgb, var(--brand) 45%, transparent);
+	}
+}
+
+.head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--s3);
+}
+
+.name {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--s2);
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.caption {
+	font-size: 11px;
+	font-weight: 400;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.note {
+	font-family: var(--mono);
+	font-variant-numeric: tabular-nums;
+	font-size: 12px;
+	color: var(--muted);
+	text-align: right;
+}
+
+.track {
+	position: relative;
+	height: 6px;
+	overflow: hidden;
+	background: var(--line);
+	border-radius: 999px;
+}
+
+.fill {
+	height: 100%;
+	background: var(--brand-vivid);
+	border-radius: 999px;
+	transform-origin: left center;
+	transition: transform 520ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (max-width: 560px) {
+	.wrap {
+		max-width: none;
+		padding: var(--s3) var(--s4);
+	}
+
+	.name {
+		font-size: 14px;
+	}
+
+	.note {
+		font-size: 11px;
+	}
+}
+
+.info {
+	display: inline-grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	align-self: center;
+	margin: -4px 0 -4px -2px;
+	padding: 0;
+	color: var(--brand-vivid);
+	background: none;
+	border: 0;
+	border-radius: 999px;
+	cursor: pointer;
+	transition: color 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.info:hover {
+	background: color-mix(in srgb, var(--brand) 16%, transparent);
+}
+
+.info:focus-visible {
+	outline: 2px solid var(--fg);
+	outline-offset: 1px;
+}
+
+.pop {
+	position: fixed;
+	inset: 0;
+	margin: auto;
+	width: min(340px, calc(100vw - 32px));
+	height: fit-content;
+	padding: var(--s5);
+	color: var(--fg);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	box-shadow: 0 12px 40px color-mix(in srgb, #000 25%, transparent);
+}
+
+.pop::backdrop {
+	background: color-mix(in srgb, #000 35%, transparent);
+}
+
+.popHead {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: var(--s3);
+}
+
+.close {
+	position: absolute;
+	right: -6px;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	color: var(--muted);
+	background: none;
+	border: 0;
+	border-radius: 999px;
+	cursor: pointer;
+}
+
+.close:hover {
+	color: var(--fg);
+	background: color-mix(in srgb, var(--line) 45%, transparent);
+}
+
+.close:focus-visible {
+	outline: 2px solid var(--fg);
+	outline-offset: 1px;
+}
+
+.popTitle {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.popTable {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+}
+
+.popTable th {
+	padding: 0 0 var(--s2);
+	font-weight: 400;
+	font-size: 12px;
+	color: var(--muted);
+	text-align: center;
+}
+
+.popTable td {
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+}
+
+.popTable td {
+	text-align: center;
+}
+
+.popOn td {
+	color: var(--brand-vivid);
+	font-weight: 600;
+}
+
+.popNote {
+	margin: var(--s3) 0 0;
+	text-align: center;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.wrap:not(.locked) {
+	box-shadow: none;
+	background: var(--switch-bg);
+	border: 1px solid var(--line);
+}
+
+.goal {
+	color: var(--brand-vivid);
+}
+
+.to {
+	color: var(--fg);
+}
+
+.wrap.plain {
+	box-shadow: none;
+	border: 0;
+	background: none;
+}

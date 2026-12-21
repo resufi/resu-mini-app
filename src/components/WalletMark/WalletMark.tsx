@@ -1,4 +1,5 @@
 import type { WalletId } from "../../lib/wallets.ts";
+import phantomMark from "../../icons/phantom.png";
 
 export function WalletMark({ id }: { id: WalletId }) {
 	const common = { width: 20, height: 20, viewBox: "0 0 20 20", "aria-hidden": true } as const;
@@ -16,15 +17,7 @@ export function WalletMark({ id }: { id: WalletId }) {
 	}
 
 	if (id === "phantom") {
-		return (
-			<svg {...common}>
-				<rect width="20" height="20" rx="5" fill="#AB9FF2" />
-				<path
-					d="M16 10.1c0 3.2-2.7 5.4-5.6 5.4-2.3 0-4.4-1.4-4.4-4 0-2.3 1.6-4.3 3.4-4.3.9 0 1.4.5 1.4 1.2 0 .2 0 .4-.1.6.4-1 1.2-1.8 2.2-1.8 1.8 0 3.1 1.4 3.1 2.9Zm-4.6-.4c0 .5.3.9.7.9s.7-.4.7-.9-.3-.9-.7-.9-.7.4-.7.9Zm2.3 0c0 .5.3.9.7.9s.7-.4.7-.9-.3-.9-.7-.9-.7.4-.7.9Z"
-					fill="#fff"
-				/>
-			</svg>
-		);
+		return <img src={phantomMark} alt="" width={20} height={20} aria-hidden />;
 	}
 
 	return (

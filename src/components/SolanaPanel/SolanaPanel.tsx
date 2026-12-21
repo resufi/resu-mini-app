@@ -3,56 +3,87 @@ import { PublicKey } from "@solana/web3.js";
 import { TRANCHES, hueStyle } from "../../lib/config.ts";
 import { fmtAmount, fmtDuration, parseAmount } from "../../lib/format.ts";
 import { buildClaim, buildDeposit, buildRequestWithdrawal } from "../../lib/solanaTx.ts";
+import type { SolanaContracts } from "../../lib/solana.ts";
 import type { useSolanaWallet } from "../../hooks/useSolanaWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import css from "../DepositPanel/DepositPanel.module.css";
 import pos from "../PositionsPanel/PositionsPanel.module.css";
+import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
+import { t } from "../../i18n/index.ts";
 
 type Props = {
 	data: ProtocolData;
 	trancheId: number;
 	asset: string;
+	decimals: number;
+	/** Tranche share decimals; defaults to `decimals` when the pool omits them. */
+	shareDecimals?: number;
+	contracts?: SolanaContracts;
 	wallet: ReturnType<typeof useSolanaWallet>;
 	onDone: () => void;
 };
 
 const MIN_DEPOSIT = 1_000_000n;
 
-export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
+export function SolanaPanel({
+	data,
+	trancheId,
+	asset,
+	decimals,
+	shareDecimals,
+	contracts,
+	wallet,
+	onDone,
+}: Props) {
 	const [raw, setRaw] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
 
-	const amount = parseAmount(raw);
+	// Token units are not the same across Solana pools: USDC has 6 decimals,
+	// JitoSOL 9. Parsing or formatting with any fixed number turns 1 USDC into
+	// 1000 (or shifts a balance by three zeros), so every amount here goes
+	// through the pool's own decimals.
+	const d = BigInt(decimals);
+	// Shares are their own SPL token and may not share the asset's decimals.
+	const sd = BigInt(shareDecimals ?? decimals);
+	const amount = parseAmount(raw, d);
 	const meta = TRANCHES[trancheId];
 	const w = data.wallet;
 
 	const problem = !wallet.address
-		? "Connect a wallet"
+		? t("Connect a wallet")
+		: !contracts
+			? t("Pool is not deployed")
 		: !w
-			? "Loading balance…"
+			? t("Loading balance…")
 			: raw && amount === null
-				? "Invalid amount"
+				? t("Invalid amount")
 				: amount !== null && amount < MIN_DEPOSIT
-					? "Amount too small"
+					? t("Amount too small")
 					: amount !== null && amount > w.balance
-						? "Exceeds your balance"
+						? t("Exceeds your balance")
 						: null;
 
 	async function submit(build: (owner: PublicKey) => Promise<Uint8Array>, done: string) {
-		if (!wallet.address) return;
+		if (!wallet.address || !contracts) return;
 		setBusy(true);
 		setNote(null);
 		try {
 			const tx = await build(new PublicKey(wallet.address));
 
 			const sig = await wallet.signAndSend(tx);
-			setNote(`${done} · ${sig.slice(0, 8)}…`);
+			trackMetrics({
+				eventMessage: done === "Deposited" ? "Deposit sent" : done,
+				chain: "solana",
+				pool_name: asset,
+				eventProperties: done === "Deposited" ? { tranche: trancheId, amount: amount?.toString() } : undefined,
+			});
+			setNote(`${t(done)} · ${sig.slice(0, 8)}…`);
 			setRaw("");
 
 			setTimeout(onDone, 3000);
 		} catch (e) {
-			const msg = e instanceof Error ? e.message : "Transaction failed";
+			const msg = e instanceof Error ? e.message : t("Transaction failed");
 
 			setNote(/reject|denied|cancel/i.test(msg) ? null : msg);
 		} finally {
@@ -64,14 +95,14 @@ export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
 		<>
 			<section className={css.panel}>
 				<header className={css.head}>
-					<h2 className={css.title}>Deposit into {meta.name}</h2>
+					<h2 className={css.title}>{t("Deposit into {tier}", { tier: meta.name })}</h2>
 					<button
 						type="button"
 						className={`${css.linkish} num`}
-						onClick={() => w && setRaw(fmtAmount(w.balance, 9).replace(/[\s,]/g, ""))}
+						onClick={() => w && setRaw(fmtAmount(w.balance, decimals, d).replace(/[\s,]/g, ""))}
 						disabled={!w || w.balance === 0n}
 					>
-						{w ? fmtAmount(w.balance) : "…"}
+						{w ? fmtAmount(w.balance, 2, d) : "…"}
 					</button>
 				</header>
 
@@ -81,7 +112,7 @@ export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
 					placeholder="0"
 					value={raw}
 					onChange={(e) => setRaw(e.target.value)}
-					aria-label="Deposit amount"
+					aria-label={t("Deposit amount")}
 				/>
 
 				<button
@@ -89,21 +120,21 @@ export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
 					disabled={busy || !!problem || amount === null}
 					onClick={() =>
 						void submit(
-							(owner) => buildDeposit(owner, trancheId, amount!),
+							(owner) => buildDeposit(owner, trancheId, amount!, contracts!),
 							"Deposited",
 						)
 					}
 				>
-					{busy ? "Sending…" : (problem ?? "Deposit")}
+					{busy ? t("Sending…") : (problem ?? t("Deposit"))}
 				</button>
 
 				{note && <p className={css.note}>{note}</p>}
-				<p className="muted small">Shares arrive as an SPL token you can transfer</p>
+				<p className="muted small">{t("Shares arrive as an SPL token you can transfer")}</p>
 			</section>
 
 			{w && w.positions.length > 0 && (
 				<section className={pos.panel}>
-					<h2 className={pos.title}>Your positions</h2>
+					<h2 className={pos.title}>{t("Your positions")}</h2>
 					<div className={pos.list}>
 						{w.positions.map((p) => {
 							const now = Math.floor(Date.now() / 1000);
@@ -115,19 +146,18 @@ export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
 										<span className="muted small">{TRANCHES[p.trancheId].name}</span>
 										<div className={pos.figures}>
 											<div className={`${pos.value} num`}>
-												{fmtAmount(p.valueNow)}
+												{fmtAmount(p.valueNow, 2, d)}
 												<span className="muted"> {asset}</span>
 											</div>
 											<div className="muted small num">
-												{fmtAmount(p.shares + p.pendingShares, 4)} shares
+												{t("{amount} shares", { amount: fmtAmount(p.shares + p.pendingShares, 4, sd) })}
 											</div>
 										</div>
 									</div>
 
 									{waiting && (
 										<p className={pos.hint}>
-											{fmtAmount(p.pendingShares, 4)} exiting · available in{" "}
-											{fmtDuration(p.unlockAt - now)}
+											{t("{amount} exiting · available in {time}", { amount: fmtAmount(p.pendingShares, 4, sd), time: fmtDuration(p.unlockAt - now) })}
 										</p>
 									)}
 
@@ -139,12 +169,12 @@ export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
 												onClick={() =>
 													void submit(
 														(owner) =>
-															buildRequestWithdrawal(owner, p.trancheId, p.shares),
+															buildRequestWithdrawal(owner, p.trancheId, p.shares, contracts!),
 														"Withdrawal requested",
 													)
 												}
 											>
-												Withdraw
+												{t("Withdraw")}
 											</button>
 										)}
 										{matured && (
@@ -152,18 +182,17 @@ export function SolanaPanel({ data, trancheId, asset, wallet, onDone }: Props) {
 												className={pos.btn}
 												disabled={busy}
 												onClick={() =>
-													void submit((owner) => buildClaim(owner, p.trancheId), "Claimed")
+													void submit((owner) => buildClaim(owner, p.trancheId, contracts!), "Claimed")
 												}
 											>
-												Claim
+												{t("Claim")}
 											</button>
 										)}
 									</div>
 
 									{p.shares > 0n && p.pendingShares === 0n && (
 										<p className={pos.hint}>
-											Shares are transferable · withdrawal takes{" "}
-											{fmtDuration(data.vault.withdrawDelay)}
+											{t("Shares are transferable · withdrawal takes {time}", { time: fmtDuration(data.vault.withdrawDelay) })}
 										</p>
 									)}
 								</div>

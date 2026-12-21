@@ -8,7 +8,7 @@
 	background: var(--bg);
 	z-index: 100;
 	transition: opacity 0.5s ease;
-	/* The screen sits over the page — gestures must not reach through. */
+	/* The screen sits over the page - gestures must not reach through. */
 	touch-action: none;
 	overscroll-behavior: contain;
 }
@@ -23,7 +23,7 @@
 	display: block;
 }
 
-/* The mark is inline markup now — the wrapper sets its size. */
+/* The mark is inline markup now - the wrapper sets its size. */
 .mark svg {
 	display: block;
 	width: 100%;

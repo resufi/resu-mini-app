@@ -7,19 +7,19 @@ import css from "./Loader.module.css";
  * The mark goes into the document as markup, not through `<img src>`.
  *
  * Inside an `<img>` the SVG keeps its own timeline, and the browser attaches
- * that timeline to the image it cached under the file URL — not to our mount.
+ * that timeline to the image it cached under the file URL - not to our mount.
  * On a reload the cached document came back frozen mid-cycle, with every petal
  * already drawn, so the first painted frame was a finished logo; then the
  * timeline reset and the drawing started over. Inline there is no such cache:
  * the base state is an empty group, and that is what paints first.
  *
  * The c2pa provenance block is 7.9 of the file's 11 KB and means nothing in
- * the DOM, so it is dropped here rather than in the file — the same asset is
+ * the DOM, so it is dropped here rather than in the file - the same asset is
  * shared with the landing page and the mini app.
  */
 const MARK = markup.replace(/<metadata>[\s\S]*?<\/metadata>/, "");
 
-const SIGN = "Resu — results first, everything else later.";
+const SIGN = "Resu - results first, everything else later.";
 
 const DELAY = 2;
 
@@ -45,7 +45,7 @@ const HOLD_MS = Math.ceil(Math.max(MARK_SETTLED, SIGN_DONE) * 1000);
 const FADE_MS = 500;
 
 type Props = {
-	/** Pool data has arrived (or failed) — the screen may leave. */
+	/** Pool data has arrived (or failed) - the screen may leave. */
 	ready: boolean;
 	/** Fired once the screen is gone for good. */
 	onDone: () => void;
@@ -60,7 +60,7 @@ type Props = {
  *
  * Two clocks have to agree before it leaves: its own animation has to finish
  * (`HOLD_MS`), and the pool data has to arrive (`ready`). Whichever is later
- * decides — a fast node must not cut the animation short, and a slow one must
+ * decides - a fast node must not cut the animation short, and a slow one must
  * not hand over an empty page.
  */
 export function Loader({ ready, onDone }: Props) {
@@ -70,7 +70,7 @@ export function Loader({ ready, onDone }: Props) {
 
 	/*
 	 * Inline SMIL runs on the document timeline, which started when the page
-	 * did — by the time React mounts, the first petals are already in the
+	 * did - by the time React mounts, the first petals are already in the
 	 * past and would snap to their frozen, drawn state. Rewinding the mark's
 	 * own timeline to zero is what makes the animation start from the start,
 	 * every load, whatever the boot took.
@@ -80,7 +80,7 @@ export function Loader({ ready, onDone }: Props) {
 	 */
 	useLayoutEffect(() => {
 		const svg = markRef.current?.querySelector("svg");
-		svg?.setCurrentTime(0);
+		svg?.setCurrentTime?.(0);
 	}, []);
 
 	const reduced =
@@ -109,7 +109,7 @@ export function Loader({ ready, onDone }: Props) {
 		return () => window.clearTimeout(t);
 	}, [state]);
 
-	// The page is already underneath — too early to scroll it.
+	// The page is already underneath - too early to scroll it.
 	useEffect(() => {
 		if (state === "off") return;
 		const html = document.documentElement;

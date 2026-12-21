@@ -1,8 +1,11 @@
-import { CHAIN_LIST, type ChainId } from "../../lib/chains.ts";
+import { CHAINS, type ChainId } from "../../lib/chains.ts";
 import type { Pool } from "../../lib/pools.ts";
 import css from "./PoolControls.module.css";
+import { t } from "../../i18n/index.ts";
 
 type Props = {
+	/** Every chain that has a pool in this category. */
+	chains: ChainId[];
 	chain: ChainId;
 	onChainChange: (id: ChainId) => void;
 	pools: Pool[];
@@ -11,22 +14,13 @@ type Props = {
 };
 
 /**
- * Сеть и пул блоками, друг под другом.
+ * Inside a category: pick the asset first, the chain second.
  *
- * Прежние вкладки с бегунком не пережили роста: бегунок считался от числа
- * элементов и требовал, чтобы все они помещались в один ряд равной ширины.
- * Блоки не связаны друг с другом — ряд просто переносится.
- *
- * Сеть и пул различаются формой, а не только местом: сеть — подпись с
- * подчёркиванием, пул — пилюля. Раньше оба ряда были пилюлями и путались
- * между собой.
- *
- * Пул показывается даже когда он в сети один. Вкладка-одиночка ничего не
- * выбирала и потому пряталась, но блок — это ещё и подпись: он говорит, во
- * что кладут деньги, и на Hyperliquid с Solana иначе на экране не остаётся
- * ничего, кроме названия сети.
+ * The chain row only lists networks that actually have this asset class, so the
+ * chain never becomes a dead end.
  */
 export function PoolControls({
+	chains,
 	chain,
 	onChainChange,
 	pools,
@@ -35,24 +29,29 @@ export function PoolControls({
 }: Props) {
 	return (
 		<div className={css.rows}>
-			<div className={css.row} role="radiogroup" aria-label="Network">
-				{CHAIN_LIST.map((c) => (
+			<div
+				className={css.row}
+				role="radiogroup"
+				aria-label={t("Network")}
+				data-tour="chains"
+			>
+				<span className={css.rowLabel}>{t("Network")}</span>
+				{chains.map((id) => (
 					<button
-						key={c.id}
+						key={id}
 						type="button"
 						role="radio"
-						aria-checked={chain === c.id}
-						className={`${css.chain} ${chain === c.id ? css.chainOn : ""}`}
-						onClick={() => onChainChange(c.id)}
+						aria-checked={chain === id}
+						className={`${css.chain} ${chain === id ? css.chainOn : ""}`}
+						onClick={() => onChainChange(id)}
 					>
-						{c.name}
-						{/* Недоступное помечаем до клика, а не после. */}
-						{!c.deployed && <span className={css.soon}>soon</span>}
+						{CHAINS[id].name}
+						{!CHAINS[id].deployed && <span className={css.soon}>{t("soon")}</span>}
 					</button>
 				))}
 			</div>
 
-			<div className={css.row} role="radiogroup" aria-label="Pool">
+			<div className={css.row} role="radiogroup" aria-label={t("Pool")} data-tour="pools">
 				{pools.map((p) => (
 					<button
 						key={p.id}
@@ -62,8 +61,9 @@ export function PoolControls({
 						className={`${css.block} ${pool.id === p.id ? css.on : ""}`}
 						onClick={() => onPoolChange(p)}
 					>
-						{p.label}
-						{!p.deployed && <span className={css.soon}>soon</span>}
+						<span>{p.label}</span>
+						{p.partner && <span className={css.partner}>{t("by {partner}", { partner: p.partner })}</span>}
+						{!p.deployed && <span className={css.soon}>{t("soon")}</span>}
 					</button>
 				))}
 			</div>

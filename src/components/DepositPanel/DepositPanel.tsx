@@ -7,6 +7,8 @@ import { fmtAmount, parseAmount } from "../../lib/format.ts";
 import { depositMessage, DEPOSIT_TOTAL_TON } from "../../lib/payloads.ts";
 import { ProtocolData } from "../../hooks/useProtocol.ts";
 import css from "./DepositPanel.module.css";
+import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
+import { t } from "../../i18n/index.ts";
 
 type Props = {
 	data: ProtocolData;
@@ -14,8 +16,6 @@ type Props = {
 	pool: Pool;
 	onDone: () => void;
 };
-
-
 
 export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 	const decimals = BigInt(pool.decimals);
@@ -30,15 +30,15 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 	const w = data.wallet;
 
 	const problem = !wallet
-		? "Connect a wallet"
+		? t("Connect a wallet")
 		: !w
-			? "Loading balance…"
+			? t("Loading balance…")
 			: raw && amount === null
-				? "Invalid amount"
+				? t("Invalid amount")
 				: amount !== null && amount < pool.minDeposit
-					? `Minimum is ${fmtAmount(pool.minDeposit, 6, decimals)}`
+					? t("Minimum is {amount}", { amount: fmtAmount(pool.minDeposit, 6, decimals) })
 					: amount !== null && amount > w.balance
-						? "Exceeds your balance"
+						? t("Exceeds your balance")
 						: null;
 
 	async function send() {
@@ -63,13 +63,20 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 					},
 				],
 			});
+			trackMetrics({
+				eventMessage: "Deposit sent",
+				chain: pool.chain,
+				pool_id: pool.id,
+				pool_name: pool.label,
+				eventProperties: { tranche: trancheId, amount: amount.toString() },
+			});
 			setRaw("");
 			setNote(
-				"Sent. Shares appear once the transaction reaches the contract — usually a few seconds.",
+				t("Sent. Shares appear once the transaction reaches the contract - usually a few seconds."),
 			);
 			setTimeout(onDone, 6000);
 		} catch (e) {
-			setNote(e instanceof Error ? e.message : "Transaction rejected");
+			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
 		} finally {
 			setBusy(false);
 		}
@@ -78,7 +85,7 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 	return (
 		<section className={css.panel}>
 			<header className={css.head}>
-				<h2 className={css.title}>Deposit into {meta.name}</h2>
+				<h2 className={css.title}>{t("Deposit into {tier}", { tier: meta.name })}</h2>
 				<button
 					type="button"
 					className={`${css.balance} num`}
@@ -97,7 +104,7 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 				placeholder="0"
 				value={raw}
 				onChange={(e) => setRaw(e.target.value)}
-				aria-label="Deposit amount"
+				aria-label={t("Deposit amount")}
 			/>
 
 			<button
@@ -105,13 +112,13 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 				onClick={send}
 				disabled={busy || !!problem || amount === null}
 			>
-				{busy ? "Sending\u2026" : "Deposit"}
+				{busy ? t("Sending…") : t("Deposit")}
 			</button>
 
 			{problem && <p className={css.problem}>{problem}</p>}
 			{note && <p className={css.note}>{note}</p>}
 			<p className={css.gas}>
-				+{fmtAmount(DEPOSIT_TOTAL_TON)} GRAM for gas, excess is refunded
+				{t("+{amount} GRAM for gas, excess is refunded", { amount: fmtAmount(DEPOSIT_TOTAL_TON) })}
 			</p>
 		</section>
 	);

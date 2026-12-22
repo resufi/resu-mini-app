@@ -3,6 +3,7 @@ import { useId } from "react";
 import { POINTS_PER_USD_DAY, STARTER, TIERS } from "../../lib/tiers.ts";
 import css from "./TierBar.module.css";
 import { t } from "../../i18n/index.ts";
+import { navigate } from "../../lib/route.ts";
 
 function TierInfo({ current }: { current: string | null }) {
 	const id = useId();
@@ -76,7 +77,7 @@ function openWalletPicker() {
 		'[data-tour="wallet"] button, [data-tour="wallet"] [role="button"]',
 	);
 	if (el) el.click();
-	else location.hash = "#/";
+	else navigate("/");
 }
 
 export const TierBar = ({ state, plain = false }: { state: TierState; plain?: boolean }) => {

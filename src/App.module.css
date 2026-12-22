@@ -38,6 +38,7 @@
 	font-weight: 500;
 	margin: 0 0 var(--s4);
 	max-width: 16em;
+	text-wrap: balance;
 }
 
 .subhead {

@@ -3,6 +3,9 @@ import { TRANCHES, hueStyle } from "../../lib/config.ts";
 import { fmtAmount, fmtDuration } from "../../lib/format.ts";
 import { SIG, encode } from "../../lib/evm.ts";
 import { shareDecimalsOf, type Pool } from "../../lib/pools.ts";
+import { tierRate } from "../../lib/earnings.ts";
+import { Earnings } from "../Earnings/Earnings.tsx";
+import { YieldHint } from "../YieldHint/YieldHint.tsx";
 import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import pos from "../PositionsPanel/PositionsPanel.module.css";
@@ -34,6 +37,7 @@ export function EvmPositions({ data, pool, wallet, onDone }: Props) {
 	const sd = BigInt(shareDecimalsOf(pool));
 	const label = pool.kind === "coupon" ? pool.unit : pool.asset;
 	const now = Math.floor(Date.now() / 1000);
+	const total = data.tranches.reduce((sum, t) => sum + t.totalAssets, 0n);
 
 	async function run(key: string, to: string, payload: string, done: string) {
 		setBusy(key);
@@ -57,6 +61,16 @@ export function EvmPositions({ data, pool, wallet, onDone }: Props) {
 				{w.positions.map((p) => {
 					const matured = p.pendingShares > 0n && now >= p.unlockAt;
 					const waiting = p.pendingShares > 0n && !matured;
+					// Position values are wad USD (1e18 = $1) on EVM vaults.
+					const usd = Number(p.valueNow) / 1e18;
+					const yearlyRate = tierRate(
+						p.trancheId,
+						pool.mandate,
+						pool.kind,
+						data.tranches,
+						total,
+						data.baseApy,
+					);
 					return (
 						<div key={p.trancheId} className={pos.position} style={hueStyle(p.trancheId)}>
 							<div className={pos.main}>
@@ -71,6 +85,12 @@ export function EvmPositions({ data, pool, wallet, onDone }: Props) {
 									</div>
 								</div>
 							</div>
+
+							{yearlyRate !== null && (
+								<div className={pos.hint}>
+									<Earnings usd={usd} yearlyRate={yearlyRate} />
+								</div>
+							)}
 
 							{waiting && (
 								<p className={pos.hint}>
@@ -125,6 +145,7 @@ export function EvmPositions({ data, pool, wallet, onDone }: Props) {
 					);
 				})}
 			</div>
+			<YieldHint kind={pool.kind} asset={pool.asset} stock={pool.category === "stocks"} />
 			{note && <p className={pos.hint}>{note}</p>}
 		</section>
 	);

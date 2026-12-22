@@ -8,6 +8,10 @@ import { CHAIN_BRAND } from "../../lib/chainBrand.ts";
 import type { ChainId } from "../../lib/chains.ts";
 import css from "../SolanaConnect/SolanaConnect.module.css";
 import { t } from "../../i18n/index.ts";
+import rabbyIcon from "../../icons/wallets/rabby.svg";
+import metamaskIcon from "../../icons/wallets/metamask.svg";
+import okxIcon from "../../icons/wallets/okx.svg";
+import bitgetIcon from "../../icons/wallets/bitget.svg";
 
 type Props = { wallet: EvmWallet; chain: ChainId };
 
@@ -41,14 +45,18 @@ function brandStyle(chain: ChainId): CSSProperties | undefined {
 	};
 }
 
-/** Brand colours for wallets that announce no icon (the suggestions + WalletConnect).
+/** Brand marks for known wallets that announce no icon (the suggestions).
  * Installed wallets ship their own icon via EIP-6963, so they skip this. */
+const WALLET_ICON: Record<string, string> = {
+	"io.rabby": rabbyIcon,
+	"io.metamask": metamaskIcon,
+	"com.okex.wallet": okxIcon,
+	"com.bitget.web3": bitgetIcon,
+};
+
+/** Brand tile for WalletConnect, which has no icon image of its own. */
 const WALLET_BRAND: Record<string, { bg: string; fg: string }> = {
 	walletconnect: { bg: "#3396ff", fg: "#ffffff" },
-	"io.rabby": { bg: "#7084ff", fg: "#ffffff" },
-	"io.metamask": { bg: "#f6851b", fg: "#ffffff" },
-	"com.okex.wallet": { bg: "#1f1f1f", fg: "#ffffff" },
-	"com.bitget.web3": { bg: "#00c2ff", fg: "#042233" },
 };
 
 /** Official WalletConnect mark. */
@@ -66,6 +74,10 @@ function WalletConnectGlyph() {
 function Mark({ id, icon, name }: { id: string; icon: string; name: string }) {
 	if (icon) {
 		return <img className={css.icon} src={icon} alt="" width={20} height={20} />;
+	}
+	const brandIcon = WALLET_ICON[id];
+	if (brandIcon) {
+		return <img className={css.icon} src={brandIcon} alt="" width={36} height={36} />;
 	}
 	const brand = WALLET_BRAND[id];
 	if (brand) {

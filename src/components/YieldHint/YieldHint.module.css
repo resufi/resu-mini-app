@@ -1,0 +1,96 @@
+.wrap {
+	display: grid;
+	gap: var(--s2);
+	justify-items: start;
+}
+
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+	transition: color 120ms ease;
+}
+
+.label {
+	text-decoration: underline;
+	text-decoration-style: dotted;
+	text-underline-offset: 3px;
+}
+
+.mark {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+}
+
+.body {
+	margin: 0;
+	max-width: 62ch;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.toggle:hover {
+		color: var(--fg);
+	}
+}
+
+.dividends {
+	display: grid;
+	gap: 6px;
+	max-width: 62ch;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+}
+
+.divTitle {
+	font-size: 10px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.divRow {
+	display: grid;
+	grid-template-columns: 3.6em 3.4em 1fr;
+	align-items: center;
+	gap: 10px;
+	font-size: 12px;
+}
+
+.divName {
+	font-weight: 500;
+}
+
+.divRow[data-current] .divName {
+	color: var(--brand);
+}
+
+.divYield {
+	color: var(--fg);
+}
+
+.divNote {
+	margin: 2px 0 0;
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--muted);
+}

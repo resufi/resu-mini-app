@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TRANCHES } from "../../lib/config.ts";
 import { fmtAmount, parseAmount } from "../../lib/format.ts";
 import { SIG, encode, evmChain } from "../../lib/evm.ts";
@@ -6,6 +6,20 @@ import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import type { Pool } from "../../lib/pools.ts";
 import { isStockAsset, usMarketClosed } from "../../lib/market.ts";
+import {
+	USDG_DECIMALS,
+	ZAP,
+	encodeDepositWithPermit,
+	encodeZapWithAuthorization,
+	quoteUsdgToSpy,
+	randomNonce,
+	readSpyNonce,
+	readUsdgBalance,
+	robinhoodZapAvailable,
+	spyPermitTypedData,
+	splitSignature,
+	usdgAuthTypedData,
+} from "../../lib/robinhoodZap.ts";
 import css from "../DepositPanel/DepositPanel.module.css";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
@@ -20,12 +34,19 @@ type Props = {
 
 const MAX_UINT = (1n << 256n) - 1n;
 
+/** Vault minDepositUsd is $10; USDG is a 6-decimal dollar stablecoin. */
+const USDG_MIN = 10_000_000n;
+
 export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 	const [raw, setRaw] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
+	const [payWith, setPayWith] = useState<"spy" | "usdg">("spy");
+	const [usdgBal, setUsdgBal] = useState<bigint | null>(null);
 
-	const decimals = BigInt(pool.decimals);
+	const zapReady = robinhoodZapAvailable(pool.chain);
+	const usdgMode = zapReady && payWith === "usdg";
+	const decimals = usdgMode ? USDG_DECIMALS : BigInt(pool.decimals);
 
 	const assetAddr = pool.jettonMaster!;
 	const vaultAddr = pool.vault!;
@@ -35,30 +56,57 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 	const meta = TRANCHES[trancheId];
 	const w = data.wallet;
 
+	const refreshUsdg = useCallback(() => {
+		if (!usdgMode || !wallet.address) return;
+		readUsdgBalance(wallet.address)
+			.then(setUsdgBal)
+			.catch(() => setUsdgBal(null));
+	}, [usdgMode, wallet.address]);
+
+	useEffect(() => {
+		setUsdgBal(null);
+		refreshUsdg();
+	}, [refreshUsdg]);
+
 	const needsApproval =
-		amount !== null && w?.allowance !== undefined && w.allowance < amount;
+		!zapReady && amount !== null && w?.allowance !== undefined && w.allowance < amount;
 
 	const problem = !wallet.address
 		? t("Connect a wallet")
 		: wallet.wrongChain
 			? t("Wrong network")
-			: !w
-				? t("Loading balance…")
-				: raw && amount === null
-					? t("Invalid amount")
-					: amount !== null && amount < pool.minDeposit
-						? t("Minimum is {amount}", { amount: fmtAmount(pool.minDeposit, 6, decimals) })
-						: amount !== null && amount > w.balance
-							? t("Exceeds your balance")
-							: null;
+			: usdgMode
+				? usdgBal === null
+					? t("Loading balance…")
+					: raw && amount === null
+						? t("Invalid amount")
+						: amount !== null && amount < USDG_MIN
+							? t("Minimum is {amount}", { amount: fmtAmount(USDG_MIN, 2, USDG_DECIMALS) })
+							: amount !== null && amount > usdgBal!
+								? t("Exceeds your balance")
+								: null
+				: !w
+					? t("Loading balance…")
+					: raw && amount === null
+						? t("Invalid amount")
+						: amount !== null && amount < pool.minDeposit
+							? t("Minimum is {amount}", { amount: fmtAmount(pool.minDeposit, 6, decimals) })
+							: amount !== null && amount > w.balance
+								? t("Exceeds your balance")
+								: null;
+
+	function sent(hash: string, done: string) {
+		setNote(`${t(done)} ${hash.slice(0, 10)}…`);
+		setTimeout(onDone, 4000);
+		setTimeout(refreshUsdg, 4000);
+	}
 
 	async function run(to: string, data_: string, done: string) {
 		setBusy(true);
 		setNote(null);
 		try {
 			const hash = await wallet.send(to, data_);
-			setNote(`${t(done)} ${hash.slice(0, 10)}…`);
-			setTimeout(onDone, 4000);
+			sent(hash, done);
 			return true;
 		} catch (e) {
 			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
@@ -113,21 +161,102 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 		);
 	}
 
+	function track(amountIn: bigint) {
+		trackMetrics({
+			eventMessage: "Deposit sent",
+			chain: pool.chain,
+			pool_id: pool.id,
+			pool_name: pool.label,
+			eventProperties: { tranche: trancheId, amount: amountIn.toString() },
+		});
+	}
+
+	/** SPY the user already holds: EIP-2612 permit + deposit in one tx. */
+	async function depositSpyPermit() {
+		if (amount === null || !wallet.address) return;
+		setBusy(true);
+		setNote(null);
+		try {
+			const now = BigInt(Math.floor(Date.now() / 1000));
+			const deadline = now + 3600n;
+			const nonce = await readSpyNonce(wallet.address);
+			const typed = spyPermitTypedData(wallet.address, amount, nonce, deadline);
+			const sig = splitSignature(await wallet.signTypedData(typed));
+			const data_ = encodeDepositWithPermit(
+				trancheId,
+				amount,
+				deadline,
+				sig.v,
+				sig.r,
+				sig.s,
+			);
+			const hash = await wallet.send(ZAP.helper, data_);
+			sent(hash, "Sent.");
+			track(amount);
+		} catch (e) {
+			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	/** USDG: EIP-3009 authorization, swap to SPY and deposit in one tx. */
+	async function depositUsdg() {
+		if (amount === null || !wallet.address) return;
+		setBusy(true);
+		setNote(null);
+		try {
+			const q = await quoteUsdgToSpy(amount, ZAP.helper);
+			if (!q.ok) throw new Error(t("No swap route right now"));
+			const now = BigInt(Math.floor(Date.now() / 1000));
+			const validAfter = 0n;
+			const validBefore = now + 3600n;
+			const nonce = randomNonce();
+			const typed = usdgAuthTypedData(wallet.address, amount, validAfter, validBefore, nonce);
+			const sig = splitSignature(await wallet.signTypedData(typed));
+			const data_ = encodeZapWithAuthorization(
+				trancheId,
+				amount,
+				q.minBuyAmount,
+				q.data,
+				validAfter,
+				validBefore,
+				nonce,
+				sig.v,
+				sig.r,
+				sig.s,
+			);
+			const hash = await wallet.send(ZAP.helper, data_);
+			sent(hash, "Sent.");
+			track(amount);
+		} catch (e) {
+			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
+		} finally {
+			setBusy(false);
+		}
+	}
+
 	async function deposit() {
 		if (amount === null) return;
+		if (zapReady) {
+			if (usdgMode) await depositUsdg();
+			else await depositSpyPermit();
+			return;
+		}
 		const ok = await run(
 			vaultAddr,
 			encode(SIG.deposit, trancheId, amount),
 			"Sent.",
 		);
-		if (ok)
-			trackMetrics({
-				eventMessage: "Deposit sent",
-				chain: pool.chain,
-				pool_id: pool.id,
-				pool_name: pool.label,
-				eventProperties: { tranche: trancheId, amount: amount.toString() },
-			});
+		if (ok) track(amount);
+	}
+
+	const bal = usdgMode ? usdgBal : w?.balance;
+
+	function switchPay(next: "spy" | "usdg") {
+		setPayWith(next);
+		setRaw("");
+		setNote(null);
 	}
 
 	return (
@@ -138,13 +267,36 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 					type="button"
 					className={`${css.balance} num`}
 					onClick={() =>
-						w && setRaw(fmtAmount(w.balance, pool.decimals, decimals).replace(/[\s,]/g, ""))
+						bal !== null &&
+						bal !== undefined &&
+						setRaw(fmtAmount(bal, Number(decimals), decimals).replace(/[\s,]/g, ""))
 					}
-					disabled={!w || w.balance === 0n}
+					disabled={!bal || bal === 0n}
 				>
-					{w ? fmtAmount(w.balance, 2, decimals) : "…"}
+					{bal !== null && bal !== undefined ? fmtAmount(bal, 2, decimals) : "…"}
 				</button>
 			</header>
+
+			{zapReady && (
+				<div className={css.modes}>
+					<button
+						type="button"
+						className={payWith === "spy" ? css.modeOn : css.mode}
+						onClick={() => switchPay("spy")}
+						disabled={busy}
+					>
+						{pool.asset}
+					</button>
+					<button
+						type="button"
+						className={payWith === "usdg" ? css.modeOn : css.mode}
+						onClick={() => switchPay("usdg")}
+						disabled={busy}
+					>
+						USDG
+					</button>
+				</div>
+			)}
 
 			<input
 				className={`${css.input} num`}
@@ -199,11 +351,21 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 					? t("Sending…")
 					: needsApproval
 						? t("Approve {asset}", { asset: pool.asset })
-						: t("Deposit")}
+						: usdgMode
+							? t("Swap & deposit")
+							: t("Deposit")}
 			</button>
 
 			{problem && <p className={css.problem}>{problem}</p>}
 			{note && <p className={css.note}>{note}</p>}
+
+			{zapReady && (
+				<p className={css.note}>
+					{usdgMode
+						? t("Paid in USDG: the swap to SPY and the deposit happen in one transaction.")
+						: t("Paid in SPY: one signature and one transaction, no separate approval.")}
+				</p>
+			)}
 
 			{isStockAsset(pool.asset) && usMarketClosed() && (
 				<p className={css.note}>

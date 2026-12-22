@@ -1,0 +1,33 @@
+.warn {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+	padding: 0 0 0 18px;
+	font-size: 12.5px;
+	line-height: 1.45;
+	color: var(--muted);
+}
+
+.secret {
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	word-break: break-all;
+}
+
+.check {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--fg);
+	cursor: pointer;
+}
+
+.check input {
+	flex: none;
+	margin-top: 2px;
+	accent-color: var(--accent);
+}

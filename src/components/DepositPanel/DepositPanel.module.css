@@ -93,6 +93,34 @@
 	gap: var(--s4);
 }
 
+.modes {
+	display: flex;
+	gap: var(--s2);
+}
+
+.mode,
+.modeOn {
+	padding: 2px var(--s3);
+	font: inherit;
+	font-size: 12px;
+	background: none;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	color: var(--muted);
+	cursor: pointer;
+}
+
+.modeOn {
+	color: var(--fg);
+	border-color: var(--fg);
+}
+
+.mode:disabled,
+.modeOn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
 .problem,
 .note,
 .gas {

@@ -12,7 +12,7 @@ loss** differs, and that difference drives the model.
 
 | Chain | Type | Asset | Model | Senior |
 |---|---|---|---|---|
-| **Base** | EVM | Coinbase tokenized stocks (MSFT, NVDA) | coupon | earns a coupon |
+| **Base** | EVM | Coinbase tokenized stocks (MSFT, NVDA), cbBTC | coupon | earns a coupon |
 | **Arbitrum** | EVM | WETH | coupon | earns a coupon |
 | **Robinhood** | EVM | tokenized SPY (S&P 500) | coupon | earns a coupon |
 | **Hyperliquid** | EVM (HyperEVM) | HLP (the market-maker vault) | coupon | earns a coupon |
@@ -28,7 +28,7 @@ tier split is computed, not declared:
 - **Base** - Coinbase's tokenized US stocks (the B20 standard). The `OracleVault`
   reads the stock's NAV from Chainlink and splits it into Senior/Middle/Junior
   ERC-20 tokens. Senior earns a fixed coupon; Junior takes leveraged price. This
-  is our flagship: a brand-new asset class, graded for risk.
+  is our flagship: a brand-new asset class, graded for risk. Also **cbBTC** (wrapped Bitcoin, Chainlink BTC/USD).
 - **Arbitrum** - WETH, priced from Chainlink ETH/USD.
 - **Robinhood** - tokenized SPY (S&P 500), priced from Chainlink.
 - **Hyperliquid** - **HLP**, the exchange's market-maker vault. Its value is read

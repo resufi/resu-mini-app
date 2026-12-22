@@ -73,3 +73,28 @@ export const WAETH_MANDATE: Mandate = {
 	weights: [35, 35, 30],
 	minDeposit: (10n ** 18n * 10n).toString(),
 };
+
+export const CBBTC: EvmPoolContracts = {
+	chain: "base",
+	vault: "0xE1e4cFD53EF63309a8503826b820Fc33aeEE2cdA",
+
+	// Coinbase Wrapped BTC (ERC-20, 8 decimals).
+	asset: "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",
+	trancheTokens: [
+		"0xF8482a0284218742502FB57655436470D58Baa21", // jrBTC
+		"0xDb4cC08a965AC942999735436d4EdC4e0e7B0fB4", // mlBTC
+		"0x997830A507102Bc37952b21F7f1FEe5D1915451b", // srBTC
+	],
+};
+
+export const CBBTC_MANDATE: Mandate = {
+	maxLossBps: 0,
+	withdrawDelay: 86400, // 1 day (matches the on-chain withdraw window)
+	seniorFeeBps: 0,
+	seniorFeeToMezzBps: 0,
+	mezzFeeBps: 0,
+	seniorRateBps: 600,
+	mezzRateBps: 1100,
+	weights: [30, 30, 40],
+	minDeposit: (10n ** 18n * 10n).toString(),
+};

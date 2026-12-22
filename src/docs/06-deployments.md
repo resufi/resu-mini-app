@@ -63,6 +63,19 @@ index holds Senior across both stocks. Blends are Junior / Middle / Senior.
 |---|---|
 | Index | `0xf7C26f2f281B48B6FBD148C0394f0528Ca304914` |
 
+### Base - cbBTC (coupon model)
+
+**cbBTC** · weights 30 / 30 / 40 · coupons Senior 6% / Middle 11%
+
+| Role | Address |
+|---|---|
+| Vault | `0xE1e4cFD53EF63309a8503826b820Fc33aeEE2cdA` |
+| Asset (cbBTC, 8 dec) | `0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf` |
+| Price feed (BTC/USD, Chainlink, 8 dec) | `0x07DA0E54543a844a80ABE69c8A12F22B3aA59f9D` |
+| Junior (jrBTC) | `0xF8482a0284218742502FB57655436470D58Baa21` |
+| Middle (mlBTC) | `0xDb4cC08a965AC942999735436d4EdC4e0e7B0fB4` |
+| Senior (srBTC) | `0x997830A507102Bc37952b21F7f1FEe5D1915451b` |
+
 ## Arbitrum One - WETH (coupon model)
 
 weights 35 / 35 / 30 · coupons Senior 6% / Middle 10%
@@ -86,6 +99,20 @@ coupons Senior 6% / Middle 10%
 | Junior (jrSPY) | `0x162507d813030eB5845e349787a8F040f1cc2F63` |
 | Middle (mlSPY) | `0xE078943a7C021b5d9ADCD94F2bC3A52C8fa26FE6` |
 | Senior (srSPY) | `0xB5bb6A23096566c00652CBb3b8Ab8683Bfe3cBbe` |
+
+### Robinhood - SPY one-transaction zap
+
+Helper contract so a deposit into any SPY tranche is one signature + one transaction, with or without an existing SPY balance.
+
+| Role | Address |
+|---|---|
+| RobinhoodZap | `0x4C22696659D85F56d51CB79708fd0C19F8502Ad3` |
+| USDG (stable, 6 dec) | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
+| LI.FI diamond (swap target) | `0xB477751B76CF82d00a686A1232f5fCD772414Af3` |
+
+- `depositWithPermit(tranche, amount, deadline, v, r, s)` - user already holds SPY: EIP-2612 permit + deposit in one tx.
+- `zapWithAuthorization(tranche, amountIn, minOut, swapData, validAfter, validBefore, nonce, v, r, s)` - user pays USDG: EIP-3009 authorization + LI.FI swap USDG→SPY + deposit in one tx; leftover USDG refunded.
+- `depositSpy` / `zap` - same flows with a pre-existing allowance.
 
 ## Hyperliquid (HyperEVM) - HLP (coupon model, precompile-read)
 

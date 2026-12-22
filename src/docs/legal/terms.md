@@ -81,7 +81,7 @@ You retain ownership of your own content and data. You grant us no rights in you
 
 ## 9. Privacy
 
-Our collection and use of information is described in the [Privacy Policy](#/privacy), which forms part of these Terms.
+Our collection and use of information is described in the [Privacy Policy](/privacy), which forms part of these Terms.
 
 ## 10. Taxes
 
@@ -155,4 +155,4 @@ Questions about these Terms can be sent to the Resu team by opening an issue in 
 
 ---
 
-**Documentation:** [Resu documentation](#/docs) · **Privacy:** [Privacy Policy](#/privacy) · **Security:** the Resu pre-audit report is available from the footer of the Interface.
+**Documentation:** [Resu documentation](/docs) · **Privacy:** [Privacy Policy](/privacy) · **Security:** the Resu pre-audit report is available from the footer of the Interface.

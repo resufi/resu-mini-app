@@ -16,6 +16,11 @@ interface ImportMetaEnv {
 
     readonly VITE_TWA_RETURN_URL?: string;
     readonly VITE_SITE_URL?: string;
+
+    readonly VITE_OMNISTON_API_URL?: string;
+    readonly VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_TON?: string;
+    readonly VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_EVM?: string;
+    readonly VITE_STON_API_BASE_URL?: string;
 }
 
 interface ImportMeta {

@@ -20,12 +20,14 @@ import {
 import { preflight } from "../lib/solanaTx.ts";
 import { rememberAddress } from "../lib/addressMemory.ts";
 import { t } from "../i18n/index.ts";
+import { isTelegram } from "../lib/telegram.ts";
 
 const STORAGE_KEY = "resu:solana-wallet";
 
 export type WalletEntry = WalletDef & { installed: boolean };
 
 export function useSolanaWallet() {
+	const telegram = isTelegram();
 	const [tick, setTick] = useState(0);
 	const [standard, setStandard] = useState<{ wallet: Wallet; account: WalletAccount } | null>(null);
 	const [wc, setWc] = useState<WcSession | null>(null);
@@ -40,6 +42,7 @@ export function useSolanaWallet() {
 	const attempted = useRef<WalletId | null>(null);
 
 	useEffect(() => {
+		if (telegram) return;
 		let remembered: string | null = null;
 		try {
 			remembered = localStorage.getItem(STORAGE_KEY);
@@ -69,7 +72,7 @@ export function useSolanaWallet() {
 				if (account) setStandard({ wallet: installed, account });
 			})
 			.catch(() => undefined);
-	}, [tick]);
+	}, [tick, telegram]);
 
 	const entries: WalletEntry[] = WALLETS.map((def) => ({
 		...def,
@@ -84,6 +87,7 @@ export function useSolanaWallet() {
 	}, [address]);
 
 	const connect = useCallback(async (id: WalletId) => {
+		if (isTelegram()) return;
 		const def = WALLETS.find((w) => w.id === id)!;
 		setConnecting(id);
 		setError(null);
@@ -115,6 +119,7 @@ export function useSolanaWallet() {
 	}, []);
 
 	const disconnect = useCallback(async () => {
+		if (isTelegram()) return;
 		if (standard) await disconnectStandard(standard.wallet).catch(() => undefined);
 		if (wc) await wc.disconnect().catch(() => undefined);
 		setStandard(null);
@@ -163,6 +168,19 @@ export function useSolanaWallet() {
 			return null;
 		}
 	})();
+
+	if (telegram) {
+		return {
+			entries: [],
+			address: null,
+			connecting: null,
+			error: null,
+			remembered: null,
+			connect,
+			disconnect,
+			signAndSend,
+		};
+	}
 
 	return { entries, address, connecting, error, remembered, connect, disconnect, signAndSend };
 }

@@ -1,13 +1,14 @@
 import css from "./Footer.module.css";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
+import { link } from "../../lib/route.ts";
 
 const AUDIT_PDF = `${import.meta.env.BASE_URL}resu-pre-audit.pdf`;
 
 const LINKS = [
-	{ href: "#/docs", label: "Docs" },
-	{ href: "#/terms", label: "Terms of Service" },
-	{ href: "#/privacy", label: "Privacy Policy" },
+	{ to: "/docs", label: "Docs" },
+	{ to: "/terms", label: "Terms of Service" },
+	{ to: "/privacy", label: "Privacy Policy" },
 ] as const;
 
 const trackLink = (link: string) =>
@@ -17,14 +18,14 @@ export function Footer() {
 	return (
 		<footer className={css.footer}>
 			<nav className={css.links} aria-label={t("Legal")}>
-				{LINKS.map((link) => (
+				{LINKS.map((item) => (
 					<a
-						key={link.href}
+						key={item.to}
 						className={css.link}
-						href={link.href}
-						onClick={() => trackLink(link.label)}
+						href={link(item.to)}
+						onClick={() => trackLink(item.label)}
 					>
-						{t(link.label)}
+						{t(item.label)}
 					</a>
 				))}
 				<a

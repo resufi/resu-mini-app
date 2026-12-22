@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type MouseEvent } from "react";
 
 import { CHAPTERS, LEGAL, chapterBySlug, renderMarkdown } from "../../lib/docs.ts";
-import type { Route } from "../../lib/route.ts";
+import { link, navigate, type Route } from "../../lib/route.ts";
 import { Logo } from "../Logo/Logo.tsx";
 import { ThemeToggle } from "../ThemeToggle/ThemeToggle.tsx";
 import tour from "../TourButton/TourButton.module.css";
@@ -16,8 +16,8 @@ type Props = { route: Extract<Route, { kind: "docs" | "terms" | "privacy" }> };
 /**
  * Documentation and legal pages, laid out like a docs site: a persistent
  * sidebar with every chapter, and one readable article column. Everything is
- * reachable by hash route, so back/forward and shared links work on a static
- * host.
+ * reachable by plain path route, so back/forward and shared links work on any
+ * host with SPA fallback.
  */
 export function DocsPage({ route }: Props) {
 	const chapter =
@@ -71,19 +71,26 @@ export function DocsPage({ route }: Props) {
 		const a = (e.target as HTMLElement).closest("a");
 		if (!a) return;
 		const href = a.getAttribute("href");
-		if (!href || /^https?:\/\//.test(href) || href.startsWith("#/")) return;
+		if (!href || /^https?:\/\//.test(href)) return;
 
 		const chapterLink = /^(\d\d-[a-z0-9-]+)\.md(?:#(.+))?$/.exec(href);
 		if (chapterLink) {
 			e.preventDefault();
 			const [, slug, anchor] = chapterLink;
-			location.hash = anchor ? `#/docs/${slug}/${anchor}` : `#/docs/${slug}`;
+			navigate(anchor ? `/docs/${slug}/${anchor}` : `/docs/${slug}`);
 			return;
 		}
 
 		if (href === "../README.md") {
 			e.preventDefault();
-			location.hash = "#/docs";
+			navigate("/docs");
+			return;
+		}
+
+		// Old-style hash links still sitting in markdown.
+		if (href.startsWith("#/")) {
+			e.preventDefault();
+			navigate(href.slice(1));
 		}
 	}
 
@@ -92,7 +99,7 @@ export function DocsPage({ route }: Props) {
 	return (
 		<div className={css.shell}>
 			<header className={css.topbar}>
-				<a className={css.brand} href="#/" aria-label={t("Resu app")}>
+				<a className={css.brand} href={link("/")} aria-label={t("Resu app")}>
 					<Logo />
 					<span className={css.brandName}>Resu</span>
 					<span className={css.brandSection}>{t("Docs")}</span>
@@ -100,7 +107,7 @@ export function DocsPage({ route }: Props) {
 				<span className={css.actions}>
 					<LangSwitch />
 					<ThemeToggle />
-					<a className={tour.button} href="#/" aria-label={t("Back to app")}>
+					<a className={tour.button} href={link("/")} aria-label={t("Back to app")}>
 						<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
 							<path
 								d="M19 12H5.5M11 6l-6 6 6 6"
@@ -121,7 +128,7 @@ export function DocsPage({ route }: Props) {
 						<span className={css.navTitle}>{t("Documentation")}</span>
 						<a
 							className={`${css.navLink} ${isIndex ? css.navActive : ""}`}
-							href="#/docs"
+							href={link("/docs")}
 						>
 							{t("Introduction")}
 						</a>
@@ -133,7 +140,7 @@ export function DocsPage({ route }: Props) {
 										? css.navActive
 										: ""
 								}`}
-								href={`#/docs/${c.slug}`}
+								href={link(`/docs/${c.slug}`)}
 							>
 								{c.title}
 							</a>
@@ -144,13 +151,13 @@ export function DocsPage({ route }: Props) {
 						<span className={css.navTitle}>{t("Legal & security")}</span>
 						<a
 							className={`${css.navLink} ${route.kind === "terms" ? css.navActive : ""}`}
-							href="#/terms"
+							href={link("/terms")}
 						>
 							{t("Terms of Service")}
 						</a>
 						<a
 							className={`${css.navLink} ${route.kind === "privacy" ? css.navActive : ""}`}
-							href="#/privacy"
+							href={link("/privacy")}
 						>
 							{t("Privacy Policy")}
 						</a>
@@ -205,7 +212,7 @@ function DocsIndex() {
 			<ol className={css.cards}>
 				{CHAPTERS.map((c, i) => (
 					<li key={c.slug}>
-						<a className={css.card} href={`#/docs/${c.slug}`}>
+						<a className={css.card} href={link(`/docs/${c.slug}`)}>
 							<span className={css.cardNo}>
 								{String(i + 1).padStart(2, "0")}
 							</span>
@@ -222,10 +229,10 @@ function DocsIndex() {
 			</ol>
 
 			<div className={css.legalCards}>
-				<a className={css.legalCard} href="#/terms">
+				<a className={css.legalCard} href={link("/terms")}>
 							{t("Terms of Service")}
 						</a>
-				<a className={css.legalCard} href="#/privacy">
+				<a className={css.legalCard} href={link("/privacy")}>
 							{t("Privacy Policy")}
 						</a>
 				<a className={css.legalCard} href={AUDIT_PDF} target="_blank" rel="noreferrer">
@@ -254,14 +261,14 @@ function Pager({ slug }: { slug: string }) {
 	return (
 		<nav className={css.pager} aria-label={t("Chapters")}>
 			{prev ? (
-				<a className={css.pagerLink} href={`#/docs/${prev.slug}`}>
+				<a className={css.pagerLink} href={link(`/docs/${prev.slug}`)}>
 					<span className={css.pagerHint}>
 						<Arrow d={ARROW_LEFT} /> {t("Previous")}
 					</span>
 					<span className={css.pagerTitle}>{prev.title}</span>
 				</a>
 			) : (
-				<a className={css.pagerLink} href="#/docs">
+				<a className={css.pagerLink} href={link("/docs")}>
 					<span className={css.pagerHint}>
 						<Arrow d={ARROW_LEFT} /> {t("Back to")}
 					</span>
@@ -269,7 +276,7 @@ function Pager({ slug }: { slug: string }) {
 				</a>
 			)}
 			{next && (
-				<a className={`${css.pagerLink} ${css.pagerNext}`} href={`#/docs/${next.slug}`}>
+				<a className={`${css.pagerLink} ${css.pagerNext}`} href={link(`/docs/${next.slug}`)}>
 					<span className={css.pagerHint}>
 						{t("Next")} <Arrow d={ARROW_RIGHT} />
 					</span>

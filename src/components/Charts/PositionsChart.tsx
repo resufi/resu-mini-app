@@ -8,6 +8,7 @@ import { dateLabel } from "./PoolCharts.tsx";
 import css from "./Charts.module.css";
 import { POSITIONS_HEIGHT } from "./ChartsSkeleton.tsx";
 import { locale, t } from "../../i18n/index.ts";
+import { link } from "../../lib/route.ts";
 
 const ORDER = [2, 1, 0];
 
@@ -139,7 +140,7 @@ export function PositionsChart({ addresses, pool }: { addresses: string[]; pool:
 							? t("No positions in any pool yet.")
 							: t("No positions in {pool} yet.", { pool: POOLS.find((p) => p.id === pool)?.label ?? "-" })}
 						<br />
-						<a href="#/">{t("Open the app")}</a> {t("to make a deposit. Its value is tracked here over time.")}
+						<a href={link("/")}>{t("Open the app")}</a> {t("to make a deposit. Its value is tracked here over time.")}
 					</p>
 				</div>
 				<p className={css.foot}>{t("Recorded in this browser each time the app reads your positions.")}</p>

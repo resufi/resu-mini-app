@@ -1,11 +1,12 @@
 import { Logo } from "../Logo/Logo.tsx";
 import css from "./SolanaConnect.module.css";
 import { t } from "../../i18n/index.ts";
+import { link } from "../../lib/route.ts";
 
 export function ConnectHead({ onClose, title }: { onClose: () => void; title?: string }) {
 	return (
 		<header className={css.head}>
-			<a className={css.corner} href="#/docs/01-overview" aria-label={t("What is a wallet?")} onClick={onClose}>
+			<a className={css.corner} href={link("/docs/01-overview")} aria-label={t("What is a wallet?")} onClick={onClose}>
 				?
 			</a>
 			<button type="button" className={`${css.corner} ${css.close}`} onClick={onClose} aria-label={t("Close")}>

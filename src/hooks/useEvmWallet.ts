@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { EvmChainParams } from "../lib/evm.ts";
+import { EVM_CHAINS, type EvmChainParams } from "../lib/evm.ts";
 import {
 	discover,
 	legacyProvider,
@@ -14,6 +14,8 @@ import {
 } from "../lib/evmWalletConnect.ts";
 import { rememberAddress } from "../lib/addressMemory.ts";
 import { t } from "../i18n/index.ts";
+import { isTelegram } from "../lib/telegram.ts";
+import { useWalletAuthContext, type WalletAuthContextValue } from "../providers/WalletAuthProvider.tsx";
 
 const REMEMBER_KEY = "resu:evm-wallet";
 
@@ -24,6 +26,13 @@ export type EvmEntry = {
 	installed: boolean;
 
 	url?: string;
+};
+
+export type TypedDataPayload = {
+	domain: Record<string, unknown>;
+	types: Record<string, { name: string; type: string }[]>;
+	primaryType: string;
+	message: Record<string, unknown>;
 };
 
 export type EvmWallet = {
@@ -41,6 +50,7 @@ export type EvmWallet = {
 
 	chainName: string;
 	send: (to: string, data: string) => Promise<string>;
+	signTypedData: (typed: TypedDataPayload) => Promise<string>;
 };
 
 const WC = "walletconnect";
@@ -65,7 +75,20 @@ function parseChainId(raw: unknown): number | null {
 	}
 }
 
+const TRANSIENT_AUTH_STATUSES = new Set<WalletAuthContextValue["status"]>([
+	"initial",
+	"waiting-ton-wallet",
+	"unlocking",
+]);
+
+function chainKeyFor(chainId: number): string {
+	const found = Object.entries(EVM_CHAINS).find(([, params]) => params?.chainId === chainId);
+	return found?.[0] ?? String(chainId);
+}
+
 export function useEvmWallet(target: EvmChainParams): EvmWallet {
+	const auth = useWalletAuthContext();
+	const telegram = isTelegram();
 	const [found, setFound] = useState<DiscoveredWallet[]>([]);
 	const [active, setActive] = useState<{ id: string; provider: Eip1193 } | null>(null);
 	const [wcDisconnect, setWcDisconnect] = useState<(() => Promise<void>) | null>(null);
@@ -82,10 +105,11 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 	}, [address]);
 
 	useEffect(() => {
+		if (telegram) return;
 		return discover((w) =>
 			setFound((prev) => (prev.some((p) => p.id === w.id) ? prev : [...prev, w])),
 		);
-	}, []);
+	}, [telegram]);
 
 	// A reload must not cost the connection. Injected wallets answer
 	// `eth_accounts` without prompting when the site was approved earlier;
@@ -119,6 +143,7 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 	}, []);
 
 	useEffect(() => {
+		if (telegram) return;
 		const id =
 			typeof localStorage === "undefined" ? null : localStorage.getItem(REMEMBER_KEY);
 		if (!id || attempted.current === id) return;
@@ -154,7 +179,7 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 				/* stay disconnected - a manual connect still works */
 			}
 		})();
-	}, [found, readChain]);
+	}, [found, readChain, telegram]);
 
 	useEffect(() => {
 		const p = active?.provider;
@@ -174,6 +199,7 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 
 	const connect = useCallback(
 		async (id: string) => {
+			if (telegram) return;
 			const entry = entries.find((e) => e.id === id);
 
 			if (entry && !entry.installed) {
@@ -210,10 +236,11 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 				setConnecting(null);
 			}
 		},
-		[entries, found, readChain],
+		[entries, found, readChain, telegram],
 	);
 
 	const disconnect = useCallback(async () => {
+		if (telegram) return;
 		if (wcDisconnect) await wcDisconnect().catch(() => undefined);
 		setWcDisconnect(null);
 		setActive(null);
@@ -221,7 +248,7 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 		setChainId(null);
 		rememberAddress("evm", null);
 		localStorage?.removeItem(REMEMBER_KEY);
-	}, [wcDisconnect]);
+	}, [wcDisconnect, telegram]);
 
 	const switchChain = useCallback(async () => {
 		const p = active?.provider;
@@ -303,6 +330,97 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 		[active, address, chainId, target],
 	);
 
+	const signTypedData = useCallback(
+		async (typed: TypedDataPayload): Promise<string> => {
+			const p = active?.provider;
+			if (!p || !address) throw new Error(t("Wallet is not connected"));
+			if (chainId !== target.chainId) {
+				throw new Error(t("Switch the wallet to {chain} first", { chain: target.name }));
+			}
+			const sig = (await p.request({
+				method: "eth_signTypedData_v4",
+				params: [address, JSON.stringify(typed)],
+			})) as string;
+			if (typeof sig !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(sig)) {
+				throw new Error(t("Signature rejected"));
+			}
+			return sig;
+		},
+		[active, address, chainId, target],
+	);
+
+	const chainKey = chainKeyFor(target.chainId);
+
+	const dynamicConnect = useCallback(async () => {
+		if (auth.status === "unauthorized") {
+			await auth.openAuthModal();
+		} else if (auth.status === "error") {
+			await auth.retry();
+		}
+	}, [auth]);
+
+	const dynamicDisconnect = useCallback(async () => {
+		if (auth.status === "authorized") {
+			await auth.logout();
+		}
+	}, [auth]);
+
+	const dynamicSwitchChain = useCallback(async () => {
+		if (auth.status === "authorized") {
+			await auth.evmSwitchChain(chainKey);
+		}
+	}, [auth, chainKey]);
+
+	const dynamicSend = useCallback(
+		async (to: string, data: string): Promise<string> => {
+			if (auth.status !== "authorized") {
+				throw new Error(t("Wallet is not connected"));
+			}
+			return auth.evmSend(chainKey, to, data);
+		},
+		[auth, chainKey],
+	);
+
+	const dynamicSignTypedData = useCallback(
+		async (typed: TypedDataPayload): Promise<string> => {
+			if (auth.status !== "authorized") {
+				throw new Error(t("Wallet is not connected"));
+			}
+			return auth.evmSignTypedData(chainKey, typed);
+		},
+		[auth, chainKey],
+	);
+
+	const dynamicWallet = useMemo<EvmWallet>(() => {
+		const authorized = auth.status === "authorized";
+		return {
+			address: authorized ? auth.evmAddress : null,
+			chainId: authorized ? target.chainId : null,
+			wrongChain: false,
+			chainName: target.name,
+			entries: [],
+			connecting: TRANSIENT_AUTH_STATUSES.has(auth.status) ? "dynamic" : null,
+			remembered: authorized ? "dynamic" : null,
+			error: auth.status === "error" ? auth.error.message : null,
+			connect: dynamicConnect,
+			disconnect: dynamicDisconnect,
+			switchChain: dynamicSwitchChain,
+			send: dynamicSend,
+			signTypedData: dynamicSignTypedData,
+		};
+	}, [
+		auth,
+		dynamicConnect,
+		dynamicDisconnect,
+		dynamicSend,
+		dynamicSignTypedData,
+		dynamicSwitchChain,
+		target.chainId,
+		target.name,
+	]);
+
+	if (telegram) return dynamicWallet;
+
 	return {
 		address,
 		chainId,
@@ -316,5 +434,6 @@ export function useEvmWallet(target: EvmChainParams): EvmWallet {
 		disconnect,
 		switchChain,
 		send,
+		signTypedData,
 	};
 }

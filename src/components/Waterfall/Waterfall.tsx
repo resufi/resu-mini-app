@@ -4,6 +4,10 @@ import { TrancheState } from "../../lib/chain.ts";
 import { Mandate, TRANCHES } from "../../lib/config.ts";
 import type { Pool, PoolKind } from "../../lib/pools.ts";
 import { fmtAmount, fmtApy, fmtBps, toGram } from "../../lib/format.ts";
+import { tierRate, trancheApy } from "../../lib/earnings.ts";
+import { Earnings } from "../Earnings/Earnings.tsx";
+export { trancheApy };
+import { YieldHint } from "../YieldHint/YieldHint.tsx";
 import s from "./Waterfall.module.css";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
@@ -21,6 +25,10 @@ type Props = {
 
 	kind: PoolKind;
 	priceFeed?: Pool["priceFeed"];
+	/** Underlying asset the pool holds (SPY, cbBTC, ...), for the explanation. */
+	underlying?: string;
+	/** True for stock pools - the explanation names dividends. */
+	stock?: boolean;
 
 	controls?: ReactNode;
 	selected: number;
@@ -28,50 +36,6 @@ type Props = {
 };
 
 type RateView = { label: string; caption: string };
-
-/**
- * What a tranche earns per year under the current mix, mirroring
- * accrue_protection() in the vault: the senior fee is taken from senior
- * assets and passed down (to mezz first, then junior); the mezz fee is
- * charged only while a junior tranche exists. No protected tranche means no
- * fee at all, so senior simply earns the base yield.
- *
- * Returns null when the tranche has no deposits - nobody earns there yet.
- */
-export function trancheApy(
-	id: number,
-	m: Mandate,
-	tranches: TrancheState[],
-	baseApy: number,
-): number | null {
-	const hasJ = tranches[0].totalShares > 0n;
-	const hasM = tranches[1].totalShares > 0n;
-	const protectedExists = hasJ || hasM;
-
-	const seniorFee = m.seniorFeeBps / 10000;
-	const mezzFee = m.mezzFeeBps / 10000;
-	const toMezz = m.seniorFeeToMezzBps / 10000;
-
-	const S = Number(tranches[2].totalAssets);
-	const M = Number(tranches[1].totalAssets);
-	const J = Number(tranches[0].totalAssets);
-
-	if (id === 2) return protectedExists ? baseApy - seniorFee : baseApy;
-
-	if (id === 1) {
-		if (!hasM || M <= 0) return null;
-		// With no junior tranche the whole senior fee lands on mezz.
-		const fromSenior = seniorFee * (hasJ ? toMezz : 1) * (S / M);
-		// The mezz fee is only charged while junior exists to protect.
-		return baseApy + fromSenior - (hasJ ? mezzFee : 0);
-	}
-
-	if (!hasJ || J <= 0) return null;
-	// With no mezz tranche its share of the senior fee goes to junior.
-	const fromSenior = seniorFee * (hasM ? 1 - toMezz : 1) * (S / J);
-	const fromMezz = hasM ? mezzFee * (M / J) : 0;
-	return baseApy + fromSenior + fromMezz;
-}
 
 function rateView(
 	id: number,
@@ -122,6 +86,8 @@ export function Waterfall({
 	decimals,
 	kind,
 	priceFeed,
+	underlying,
+	stock,
 	controls,
 	selected,
 	onSelect,
@@ -186,6 +152,14 @@ export function Waterfall({
 										total,
 										baseApy,
 									);
+									const rateNow = tierRate(
+										id,
+										mandate,
+										kind,
+										tranches,
+										total,
+										baseApy,
+									);
 									return (
 										<>
 											<span
@@ -194,6 +168,7 @@ export function Waterfall({
 												{view.label}
 											</span>
 											<span className={s.caption}>{t(view.caption)}</span>
+											<Earnings usd={1000} yearlyRate={rateNow} per />
 										</>
 									);
 								})()}
@@ -231,6 +206,7 @@ export function Waterfall({
 					</p>
 				</div>
 			)}
+			<YieldHint kind={kind} asset={underlying ?? asset} stock={stock} />
 			{priceFeed === "chainlink" && (
 				<p className={s.feed}>
 					{t("Prices provided by")}{" "}

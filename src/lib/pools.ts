@@ -19,6 +19,8 @@ import {
 	WAETH_MANDATE as ARBITRUM_WAETH_MANDATE,
 } from "./arbitrum.ts";
 import {
+	CBBTC as BASE_CBBTC,
+	CBBTC_MANDATE,
 	MSFT as BASE_MSFT,
 	MSFT_MANDATE,
 	NVDA as BASE_NVDA,
@@ -330,6 +332,28 @@ export const POOLS: Pool[] = [
 		registry: null,
 		jettonMaster: BASE_NVDA.asset,
 		trancheMasters: [...BASE_NVDA.trancheTokens],
+	},
+	{
+		id: "base-cbbtc",
+		category: "crypto",
+		chain: "base",
+		kind: "coupon",
+		label: "cbBTC",
+
+		asset: "cbBTC",
+		unit: "USD",
+		decimals: 8,
+		// Base vaults mint 18-decimal shares regardless of the asset's decimals.
+		shareDecimals: 18,
+		network: "mainnet",
+		deployed: true,
+		priceFeed: "chainlink",
+		mandate: CBBTC_MANDATE,
+		minDeposit: 22_140n, // ~$10 at the current cbBTC price
+		vault: BASE_CBBTC.vault,
+		registry: null,
+		jettonMaster: BASE_CBBTC.asset,
+		trancheMasters: [...BASE_CBBTC.trancheTokens],
 	},
 	{
 		id: "base-waeth",

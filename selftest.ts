@@ -189,9 +189,11 @@ console.log('\npool registry');
         POOLS.every((p) => {
             // Catches a decimals error (deposit at the wrong scale), but wide
             // enough: for a cheap asset the contract's $10 minimum is hundreds
-            // of tokens (aprMON ~$0.04 -> ~300), and that's not an error.
+            // of tokens (aprMON ~$0.04 -> ~300), and for an expensive asset like
+            // cbBTC the  minimum is a tiny fraction of one coin. The window
+            // only needs to catch a decimals error (a shift by 10^6+).
             const one = 10n ** BigInt(p.decimals);
-            return p.minDeposit >= one / 1000n && p.minDeposit <= one * 1000n;
+            return p.minDeposit >= one / 1_000_000n && p.minDeposit <= one * 1000n;
         }),
     );
     check(

@@ -19,6 +19,7 @@ import { TierCard } from "./TierCard.tsx";
 import { WalletsCard } from "./WalletsCard.tsx";
 import { PointsPanel } from "../PointsPanel/PointsPanel.tsx";
 import { Footer } from "../Footer/Footer.tsx";
+import { link } from "../../lib/route.ts";
 import app from "../../App.module.css";
 import css from "./Account.module.css";
 
@@ -136,14 +137,14 @@ export function AccountPage() {
 	return (
 		<div className={app.page}>
 			<header className={app.topbar}>
-				<a className={`${app.brand} ${css.home}`} href="#/" aria-label={t("Resu app")}>
+				<a className={`${app.brand} ${css.home}`} href={link("/")} aria-label={t("Resu app")}>
 					<Logo />
 					<span className={app.brandName}>Resu</span>
 				</a>
 				<span className={app.actions}>
 					<LangSwitch />
 					<ThemeToggle />
-					<a className={tour.button} href="#/" aria-label={t("Back to app")}>
+					<a className={tour.button} href={link("/")} aria-label={t("Back to app")}>
 						<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
 							<path
 								d="M19 12H5.5M11 6l-6 6 6 6"

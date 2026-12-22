@@ -155,4 +155,4 @@ Questions about this Policy can be sent to the Resu team by opening an issue in 
 
 ---
 
-**Documentation:** [Resu documentation](#/docs) · **Terms:** [Terms of Service](#/terms)
+**Documentation:** [Resu documentation](/docs) · **Terms:** [Terms of Service](/terms)

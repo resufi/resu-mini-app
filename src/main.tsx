@@ -8,7 +8,7 @@ import App from './App';
 import './styles/tokens.css';
 import { env } from "./lib/env.ts";
 import { useTheme } from "./hooks/useTheme.ts";
-import { useRoute } from "./lib/route.ts";
+import { installLinkInterceptor, useRoute } from "./lib/route.ts";
 import { DocsPage } from "./components/Docs/DocsPage.tsx";
 import { AccountPage } from "./components/Account/AccountPage.tsx";
 import { initAnalytics } from "./lib/analytics/initAnalytics.ts";
@@ -16,11 +16,13 @@ import { useTelegram } from "./hooks/useTelegram.ts";
 import { initChartPalette } from "./lib/chartPalette.ts";
 import { TWA_RETURN_URL } from "./lib/site.ts";
 import { installTelegramMock } from "./lib/telegramMock.ts";
+import { WalletAuthProvider } from "./providers/WalletAuthProvider.tsx";
 
 installTelegramMock();
 
 initAnalytics();
 initChartPalette();
+installLinkInterceptor();
 
 const manifestUrl =
 	env("VITE_TONCONNECT_MANIFEST_URL") ??
@@ -47,13 +49,15 @@ function Root() {
                     : undefined
             }
         >
-            {route.kind === "app" ? (
-                <App />
-            ) : route.kind === "account" ? (
-                <AccountPage />
-            ) : (
-                <DocsPage route={route} />
-            )}
+            <WalletAuthProvider>
+                {route.kind === "app" ? (
+                    <App />
+                ) : route.kind === "account" ? (
+                    <AccountPage />
+                ) : (
+                    <DocsPage route={route} />
+                )}
+            </WalletAuthProvider>
         </TonConnectUIProvider>
     );
 }

@@ -52,6 +52,10 @@ jobs:
           VITE_ANALYTICS_IN_DEV: 'false'
           VITE_TWA_RETURN_URL: ${{ secrets.VITE_TWA_RETURN_URL }}
           VITE_SITE_URL: ${{ secrets.VITE_SITE_URL }}
+          VITE_OMNISTON_API_URL: ${{ secrets.VITE_OMNISTON_API_URL }}
+          VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_TON: ${{ secrets.VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_TON }}
+          VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_EVM: ${{ secrets.VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_EVM }}
+          VITE_STON_API_BASE_URL: ${{ secrets.VITE_STON_API_BASE_URL }}
 
         run: npm run build
 

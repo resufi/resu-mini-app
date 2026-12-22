@@ -1,10 +1,11 @@
 import css from "../TourButton/TourButton.module.css";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
+import { link } from "../../lib/route.ts";
 
 export function AccountButton() {
 	return (
-		<a className={css.button} href="#/account"
+		<a className={css.button} href={link("/account")}
 			aria-label={t("Your account")}
 			onClick={() => trackMetrics({ eventMessage: "Account button clicked" })}>
 			<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

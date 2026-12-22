@@ -9,6 +9,16 @@ import mod from "./EvmKey.module.css";
 
 export type KeyModalMode = "create" | "import" | "unlock" | "backup";
 
+/** Keys generated during this flow. Only present for wallets created just now. */
+export type WalletBackup = {
+	evm?: { address: string; privateKey: string };
+	solana?: { address: string; secretKey: string };
+};
+
+function hasBackupKeys(backup: WalletBackup | null): backup is WalletBackup {
+	return !!backup && (!!backup.evm || !!backup.solana);
+}
+
 export function EvmKeyModal({
 	hasKeystore,
 	onCancel,
@@ -22,20 +32,25 @@ export function EvmKeyModal({
 	hasKeystore: boolean;
 	onCancel: () => void;
 	onConfirmBackup: () => void;
-	onCreate: (passphrase: string) => Promise<{ privateKey: string; address: string }>;
+	onCreate: (passphrase: string) => Promise<WalletBackup | null>;
 	onDisconnectTon: () => Promise<void>;
-	onImport: (privateKey: string, passphrase: string) => Promise<void>;
-	onUnlock: (passphrase: string) => Promise<void>;
+	onImport: (
+		privateKey: string,
+		solanaSecretKey: string,
+		passphrase: string,
+	) => Promise<WalletBackup | null>;
+	onUnlock: (passphrase: string) => Promise<WalletBackup | null>;
 	tonAddress: string;
 }) {
 	const [mode, setMode] = useState<KeyModalMode>(hasKeystore ? "unlock" : "create");
 	const [passphrase, setPassphrase] = useState("");
 	const [confirm, setConfirm] = useState("");
 	const [privateKeyInput, setPrivateKeyInput] = useState("");
+	const [solanaKeyInput, setSolanaKeyInput] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [backup, setBackup] = useState<{ privateKey: string; address: string } | null>(null);
-	const [copied, setCopied] = useState<"key" | "address" | null>(null);
+	const [backup, setBackup] = useState<WalletBackup | null>(null);
+	const [copied, setCopied] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
 
 	const locked = mode === "backup";
@@ -55,6 +70,7 @@ export function EvmKeyModal({
 		setPassphrase("");
 		setConfirm("");
 		setPrivateKeyInput("");
+		setSolanaKeyInput("");
 	}
 
 	function validatePassphrase(): string | null {
@@ -71,7 +87,9 @@ export function EvmKeyModal({
 				case "wrong-passphrase":
 					return t("Wrong passphrase");
 				case "invalid-key":
-					return t("Invalid private key");
+					return e.message === "Invalid secret key."
+						? t("Invalid Solana secret key")
+						: t("Invalid private key");
 				case "unsupported":
 					return t("This device does not support secure storage.");
 				case "storage":
@@ -85,6 +103,18 @@ export function EvmKeyModal({
 		return e instanceof Error && e.message ? e.message : t("Something went wrong");
 	}
 
+	function showBackup(result: WalletBackup | null): boolean {
+		if (!hasBackupKeys(result)) return false;
+		setBackup(result);
+		setSaved(false);
+		setPassphrase("");
+		setConfirm("");
+		setPrivateKeyInput("");
+		setSolanaKeyInput("");
+		setMode("backup");
+		return true;
+	}
+
 	async function handleUnlock(e: FormEvent) {
 		e.preventDefault();
 		if (busy) return;
@@ -95,7 +125,8 @@ export function EvmKeyModal({
 		setBusy(true);
 		setError(null);
 		try {
-			await onUnlock(passphrase);
+			const result = await onUnlock(passphrase);
+			showBackup(result);
 		} catch (err) {
 			setError(mapError(err));
 		} finally {
@@ -114,11 +145,8 @@ export function EvmKeyModal({
 		setBusy(true);
 		setError(null);
 		try {
-			const created = await onCreate(passphrase);
-			setBackup(created);
-			setPassphrase("");
-			setConfirm("");
-			setMode("backup");
+			const result = await onCreate(passphrase);
+			showBackup(result);
 		} catch (err) {
 			setError(mapError(err));
 		} finally {
@@ -141,7 +169,8 @@ export function EvmKeyModal({
 		setBusy(true);
 		setError(null);
 		try {
-			await onImport(privateKeyInput, passphrase);
+			const result = await onImport(privateKeyInput, solanaKeyInput, passphrase);
+			showBackup(result);
 		} catch (err) {
 			setError(mapError(err));
 		} finally {
@@ -149,7 +178,7 @@ export function EvmKeyModal({
 		}
 	}
 
-	async function copyValue(kind: "key" | "address", value: string) {
+	async function copyValue(kind: string, value: string) {
 		try {
 			await navigator.clipboard.writeText(value);
 			setCopied(kind);
@@ -161,10 +190,12 @@ export function EvmKeyModal({
 
 	const title =
 		mode === "unlock"
-			? t("Unlock EVM wallet")
+			? t("Unlock wallets")
 			: mode === "backup"
-				? t("Back up your private key")
-				: t("EVM wallet");
+				? t("Back up your private keys")
+				: t("Resu wallets");
+
+	const backupCount = backup ? (backup.evm ? 1 : 0) + (backup.solana ? 1 : 0) : 0;
 
 	const body = (
 		<div
@@ -193,19 +224,19 @@ export function EvmKeyModal({
 					<h2 className={sc.title}>{title}</h2>
 					{mode === "unlock" && (
 						<p className={sc.hint}>
-							{t("Enter your passphrase to unlock the EVM wallet stored on this device for {address}.", {
+							{t("Enter your passphrase to unlock the wallets stored on this device for {address}.", {
 								address: shortAddress(tonAddress),
 							})}
 						</p>
 					)}
 					{(mode === "create" || mode === "import") && (
 						<p className={sc.hint}>
-							{t("Your EVM wallet is stored only on this device, encrypted with your passphrase. It is never sent to any server.")}
+							{t("Your EVM and Solana wallets are stored only on this device, encrypted with your passphrase. They are never sent to any server.")}
 						</p>
 					)}
 					{mode === "backup" && (
 						<p className={sc.hint}>
-							{t("This is the only time the private key is shown. Save it in a safe place — it is the only way to recover your wallet on another device.")}
+							{t("This is the only time the private keys are shown. Save them in a safe place — they are the only way to recover your wallets on another device.")}
 						</p>
 					)}
 				</div>
@@ -263,9 +294,9 @@ export function EvmKeyModal({
 							</button>
 						</div>
 						<ul className={mod.warn}>
-							<li>{t("Your private key is generated on your device and never leaves it.")}</li>
-							<li>{t("Resu cannot recover your wallet if you lose your passphrase or private key.")}</li>
-							<li>{t("Back up your private key right after creation. Anyone who has it can take your funds.")}</li>
+							<li>{t("Your private keys are generated on your device and never leave it.")}</li>
+							<li>{t("Resu cannot recover your wallets if you lose your passphrase or private keys.")}</li>
+							<li>{t("Back up your private keys right after creation. Anyone who has them can take your funds.")}</li>
 						</ul>
 						<form className={css.body} onSubmit={(e) => void handleCreate(e)}>
 							<div className={css.field}>
@@ -342,6 +373,24 @@ export function EvmKeyModal({
 								/>
 							</div>
 							<div className={css.field}>
+								<span className={css.label}>{t("Solana secret key (optional)")}</span>
+								<input
+									className={css.textInput}
+									value={solanaKeyInput}
+									onChange={(e) => {
+										setSolanaKeyInput(e.target.value);
+										setError(null);
+									}}
+									placeholder="base58… / [1,2,…]"
+									spellCheck={false}
+									autoComplete="off"
+									disabled={busy}
+								/>
+								<span className={mod.hint}>
+									{t("Leave blank to create a fresh Solana wallet. Accepts a base58 key or a JSON byte array.")}
+								</span>
+							</div>
+							<div className={css.field}>
 								<span className={css.label}>{t("Passphrase")}</span>
 								<input
 									className={css.textInput}
@@ -380,34 +429,72 @@ export function EvmKeyModal({
 
 				{mode === "backup" && backup && (
 					<div className={css.body}>
-						<div className={css.field}>
-							<span className={css.label}>{t("Wallet address")}</span>
-							<div className={css.address}>
-								<span className={css.addressText}>{backup.address}</span>
-								<button
-									type="button"
-									className={css.copy}
-									onClick={() => void copyValue("address", backup.address)}
-								>
-									{copied === "address" ? t("Copied") : t("Copy")}
-								</button>
-							</div>
-						</div>
-						<div className={css.field}>
-							<span className={css.label}>{t("Private key")}</span>
-							<div className={css.address}>
-								<span className={`${css.addressText} ${mod.secret}`}>{backup.privateKey}</span>
-								<button
-									type="button"
-									className={css.copy}
-									onClick={() => void copyValue("key", backup.privateKey)}
-								>
-									{copied === "key" ? t("Copied") : t("Copy")}
-								</button>
-							</div>
-						</div>
+						{backup.evm && (
+							<>
+								<div className={css.field}>
+									<span className={css.label}>{t("EVM address")}</span>
+									<div className={css.address}>
+										<span className={css.addressText}>{backup.evm.address}</span>
+										<button
+											type="button"
+											className={css.copy}
+											onClick={() => void copyValue("evm-address", backup.evm!.address)}
+										>
+											{copied === "evm-address" ? t("Copied") : t("Copy")}
+										</button>
+									</div>
+								</div>
+								<div className={css.field}>
+									<span className={css.label}>{t("EVM private key")}</span>
+									<div className={css.address}>
+										<span className={`${css.addressText} ${mod.secret}`}>
+											{backup.evm.privateKey}
+										</span>
+										<button
+											type="button"
+											className={css.copy}
+											onClick={() => void copyValue("evm-key", backup.evm!.privateKey)}
+										>
+											{copied === "evm-key" ? t("Copied") : t("Copy")}
+										</button>
+									</div>
+								</div>
+							</>
+						)}
+						{backup.solana && (
+							<>
+								<div className={css.field}>
+									<span className={css.label}>{t("Solana address")}</span>
+									<div className={css.address}>
+										<span className={css.addressText}>{backup.solana.address}</span>
+										<button
+											type="button"
+											className={css.copy}
+											onClick={() => void copyValue("solana-address", backup.solana!.address)}
+										>
+											{copied === "solana-address" ? t("Copied") : t("Copy")}
+										</button>
+									</div>
+								</div>
+								<div className={css.field}>
+									<span className={css.label}>{t("Solana secret key")}</span>
+									<div className={css.address}>
+										<span className={`${css.addressText} ${mod.secret}`}>
+											{backup.solana.secretKey}
+										</span>
+										<button
+											type="button"
+											className={css.copy}
+											onClick={() => void copyValue("solana-key", backup.solana!.secretKey)}
+										>
+											{copied === "solana-key" ? t("Copied") : t("Copy")}
+										</button>
+									</div>
+								</div>
+							</>
+						)}
 						<ul className={mod.warn}>
-							<li>{t("Never share your private key. Anyone who has it can take your funds.")}</li>
+							<li>{t("Never share your secret keys. Anyone who has them can take your funds.")}</li>
 						</ul>
 						<label className={mod.check}>
 							<input
@@ -415,7 +502,11 @@ export function EvmKeyModal({
 								checked={saved}
 								onChange={(e) => setSaved(e.target.checked)}
 							/>
-							<span>{t("I saved my private key in a safe place")}</span>
+							<span>
+								{backupCount > 1
+									? t("I saved my private keys in a safe place")
+									: t("I saved my secret key in a safe place")}
+							</span>
 						</label>
 						<button
 							type="button"

@@ -38,6 +38,18 @@ export function SolanaPanel({
 	const [raw, setRaw] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
+	const [copied, setCopied] = useState(false);
+
+	async function copyAddress() {
+		if (!wallet.address) return;
+		try {
+			await navigator.clipboard.writeText(wallet.address);
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// Clipboard can be blocked inside the Telegram webview; the address stays visible.
+		}
+	}
 
 	// Token units are not the same across Solana pools: USDC has 6 decimals,
 	// JitoSOL 9. Parsing or formatting with any fixed number turns 1 USDC into
@@ -105,6 +117,21 @@ export function SolanaPanel({
 						{w ? fmtAmount(w.balance, 2, d) : "…"}
 					</button>
 				</header>
+
+				{wallet.address && (
+					<div className={css.funding}>
+						<span className="muted small">{t("Your Solana wallet")}</span>
+						<div className={css.fundingAddr}>
+							<span className={css.fundingText}>{wallet.address}</span>
+							<button type="button" className={css.copyBtn} onClick={() => void copyAddress()}>
+								{copied ? t("Copied") : t("Copy")}
+							</button>
+						</div>
+						<p className={css.note}>
+							{t("Send {asset} (SPL) and a little SOL for fees to this address. The balance updates once the transfer confirms.", { asset })}
+						</p>
+					</div>
+				)}
 
 				<input
 					className={`${css.input} num`}

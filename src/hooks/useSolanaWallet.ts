@@ -21,13 +21,21 @@ import { preflight } from "../lib/solanaTx.ts";
 import { rememberAddress } from "../lib/addressMemory.ts";
 import { t } from "../i18n/index.ts";
 import { TON_ONLY } from "../lib/telegram.ts";
+import { useWalletAuthContext, type WalletAuthContextValue } from "../providers/WalletAuthProvider.tsx";
 
 const STORAGE_KEY = "resu:solana-wallet";
 
 export type WalletEntry = WalletDef & { installed: boolean };
 
+const TRANSIENT_AUTH_STATUSES = new Set<WalletAuthContextValue["status"]>([
+	"initial",
+	"waiting-ton-wallet",
+	"unlocking",
+]);
+
 export function useSolanaWallet() {
 	const telegram = TON_ONLY;
+	const auth = useWalletAuthContext();
 	const [tick, setTick] = useState(0);
 	const [standard, setStandard] = useState<{ wallet: Wallet; account: WalletAccount } | null>(null);
 	const [wc, setWc] = useState<WcSession | null>(null);
@@ -80,7 +88,8 @@ export function useSolanaWallet() {
 	}));
 	void tick;
 
-	const address = standard?.account.address ?? wc?.address ?? null;
+	const embeddedAddress = auth.status === "authorized" ? auth.solanaAddress : null;
+	const address = telegram ? embeddedAddress : (standard?.account.address ?? wc?.address ?? null);
 
 	useEffect(() => {
 		if (address) rememberAddress("solana", address);
@@ -161,6 +170,30 @@ export function useSolanaWallet() {
 		[standard, wc],
 	);
 
+	const embeddedConnect = useCallback(async () => {
+		if (auth.status === "unauthorized") {
+			await auth.openAuthModal();
+		} else if (auth.status === "error") {
+			await auth.retry();
+		}
+	}, [auth]);
+
+	const embeddedDisconnect = useCallback(async () => {
+		if (auth.status === "authorized") {
+			await auth.logout();
+		}
+	}, [auth]);
+
+	const embeddedSignAndSend = useCallback(
+		async (transaction: Uint8Array): Promise<string> => {
+			if (auth.status !== "authorized") {
+				throw new Error(t("Wallet is not connected"));
+			}
+			return auth.solanaSignAndSend(transaction);
+		},
+		[auth],
+	);
+
 	const remembered = (() => {
 		try {
 			return localStorage.getItem(STORAGE_KEY) as WalletId | null;
@@ -170,15 +203,16 @@ export function useSolanaWallet() {
 	})();
 
 	if (telegram) {
+		const authorized = auth.status === "authorized";
 		return {
-			entries: [],
-			address: null,
-			connecting: null,
-			error: null,
-			remembered: null,
-			connect,
-			disconnect,
-			signAndSend,
+			entries: [] as WalletEntry[],
+			address: embeddedAddress,
+			connecting: TRANSIENT_AUTH_STATUSES.has(auth.status) ? "embedded" : null,
+			error: auth.status === "error" ? auth.error.message : null,
+			remembered: authorized ? "embedded" : null,
+			connect: embeddedConnect,
+			disconnect: embeddedDisconnect,
+			signAndSend: embeddedSignAndSend,
 		};
 	}
 

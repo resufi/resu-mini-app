@@ -1,8 +1,9 @@
 import { Omniston, OmnistonProvider, useOmniston } from "@ston-fi/omniston-sdk-react";
 import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
+import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import * as React from "react";
 import type { PrivateKeyAccount } from "viem/accounts";
-import { EvmKeyModal } from "../components/Bridge/EvmKeyModal.tsx";
+import { EvmKeyModal, type WalletBackup } from "../components/Bridge/EvmKeyModal.tsx";
 import type { TypedDataPayload } from "../hooks/useEvmWallet.ts";
 import { omnistonApiUrl, TON_USDT, type BridgeTarget } from "../lib/bridge.ts";
 import {
@@ -16,22 +17,29 @@ import {
 	hasKeystore,
 	importKeystore,
 	unlockKeystore,
-	type CreatedWallet,
 } from "../lib/evmKeystore.ts";
+import {
+	createSolanaKeystore,
+	hasSolanaKeystore,
+	importSolanaKeystore,
+	unlockSolanaKeystore,
+	validateSolanaSecretKey,
+} from "../lib/solanaKeystore.ts";
+import { connection, preflight } from "../lib/solanaTx.ts";
 
 type WalletAuthState =
 	| { status: "initial" }
 	| { status: "waiting-ton-wallet" }
-	| { status: "unlocking"; tonAddress: string; hasKeystore: boolean }
+	| { status: "unlocking"; tonAddress: string; hasKeystore: boolean; hasSolanaKeystore: boolean }
 	| { status: "unauthorized" }
-	| { status: "authorized"; evmAddress: string; tonAddress: string }
+	| { status: "authorized"; evmAddress: string; solanaAddress: string; tonAddress: string }
 	| { status: "error"; error: Error };
 
 type WalletAuthAction =
 	| { type: "set_waiting_ton_wallet" }
-	| { type: "ton_connected"; tonAddress: string; hasKeystore: boolean }
+	| { type: "ton_connected"; tonAddress: string; hasKeystore: boolean; hasSolanaKeystore: boolean }
 	| { type: "ton_disconnected" }
-	| { type: "set_authorized"; evmAddress: string; tonAddress: string }
+	| { type: "set_authorized"; evmAddress: string; solanaAddress: string; tonAddress: string }
 	| { type: "set_error"; error: Error };
 
 export type DepositTonToEvmParams = {
@@ -56,11 +64,13 @@ export type WalletAuthContextValue =
 	| {
 			status: "authorized";
 			evmAddress: string;
+			solanaAddress: string;
 			tonAddress: string;
 			logout: () => Promise<void>;
 			evmSend: (chain: string, to: string, data: string) => Promise<string>;
 			evmSignTypedData: (chain: string, typed: TypedDataPayload) => Promise<string>;
 			evmSwitchChain: (chain: string) => Promise<void>;
+			solanaSignAndSend: (transaction: Uint8Array) => Promise<string>;
 			depositTonToEvm: (params: DepositTonToEvmParams) => Promise<void>;
 			withdrawEvmToTon: (params: WithdrawEvmToTonParams) => Promise<void>;
 	  }
@@ -82,6 +92,7 @@ function walletAuthReducer(_state: WalletAuthState, action: WalletAuthAction): W
 				status: "unlocking",
 				tonAddress: action.tonAddress,
 				hasKeystore: action.hasKeystore,
+				hasSolanaKeystore: action.hasSolanaKeystore,
 			};
 		case "ton_disconnected":
 			if (_state.status === "unauthorized") {
@@ -92,6 +103,7 @@ function walletAuthReducer(_state: WalletAuthState, action: WalletAuthAction): W
 			return {
 				status: "authorized",
 				evmAddress: action.evmAddress,
+				solanaAddress: action.solanaAddress,
 				tonAddress: action.tonAddress,
 			};
 		case "set_error":
@@ -134,7 +146,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	// React state or written to storage in plaintext; the encrypted keystore in
 	// localStorage is the only persisted form.
 	const accountRef = React.useRef<PrivateKeyAccount | null>(null);
-	const createdRef = React.useRef<CreatedWallet | null>(null);
+	const solanaKeypairRef = React.useRef<Keypair | null>(null);
 	const authFlowRef = React.useRef<Promise<void> | null>(null);
 	const prevTonRef = React.useRef<string | null>(null);
 
@@ -144,20 +156,21 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		if (tonAddress) {
 			if (prevTonRef.current !== tonAddress) {
 				accountRef.current = null;
-				createdRef.current = null;
+				solanaKeypairRef.current = null;
 				prevTonRef.current = tonAddress;
 			}
 			dispatch({
 				type: "ton_connected",
 				tonAddress,
 				hasKeystore: hasKeystore(tonAddress),
+				hasSolanaKeystore: hasSolanaKeystore(tonAddress),
 			});
 			return;
 		}
 
 		if (prevTonRef.current !== null) {
 			accountRef.current = null;
-			createdRef.current = null;
+			solanaKeypairRef.current = null;
 			prevTonRef.current = null;
 		}
 		dispatch({ type: "ton_disconnected" });
@@ -166,7 +179,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	React.useEffect(
 		() => () => {
 			accountRef.current = null;
-			createdRef.current = null;
+			solanaKeypairRef.current = null;
 		},
 		[],
 	);
@@ -185,6 +198,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 						type: "ton_connected",
 						tonAddress: address,
 						hasKeystore: hasKeystore(address),
+						hasSolanaKeystore: hasSolanaKeystore(address),
 					});
 					return;
 				}
@@ -226,7 +240,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 
 	const logout = React.useCallback(async () => {
 		accountRef.current = null;
-		createdRef.current = null;
+		solanaKeypairRef.current = null;
 
 		if (tonConnectUI.wallet) {
 			try {
@@ -241,60 +255,125 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 
 	const unlockingAddress = state.status === "unlocking" ? state.tonAddress : null;
 
-	const handleUnlock = React.useCallback(
-		async (passphrase: string) => {
-			if (!unlockingAddress) return;
-			const wallet = await unlockKeystore(unlockingAddress, passphrase);
-			accountRef.current = wallet.account;
+	// Unlock mode and create mode share one path: whatever keystore already
+	// exists for this TON address is unlocked with the passphrase, whatever is
+	// missing is created. Only newly created keys need a backup screen; if
+	// nothing was created the wallets authorize right away.
+	const handleUnlockOrCreate = React.useCallback(
+		async (passphrase: string): Promise<WalletBackup | null> => {
+			if (!unlockingAddress) return null;
+			const backup: WalletBackup = {};
+
+			let evmAccount: PrivateKeyAccount;
+			if (hasKeystore(unlockingAddress)) {
+				evmAccount = (await unlockKeystore(unlockingAddress, passphrase)).account;
+			} else {
+				const created = await createKeystore(unlockingAddress, passphrase);
+				evmAccount = created.account;
+				backup.evm = { address: created.address, privateKey: created.privateKey };
+			}
+
+			let keypair: Keypair;
+			let solanaAddress: string;
+			if (hasSolanaKeystore(unlockingAddress)) {
+				const unlocked = await unlockSolanaKeystore(unlockingAddress, passphrase);
+				keypair = unlocked.keypair;
+				solanaAddress = unlocked.address;
+			} else {
+				const created = await createSolanaKeystore(unlockingAddress, passphrase);
+				keypair = created.keypair;
+				solanaAddress = created.address;
+				backup.solana = { address: created.address, secretKey: created.secretKey };
+			}
+
+			accountRef.current = evmAccount;
+			solanaKeypairRef.current = keypair;
+
+			if (backup.evm || backup.solana) {
+				return backup;
+			}
 			dispatch({
 				type: "set_authorized",
-				evmAddress: wallet.address,
+				evmAddress: evmAccount.address,
+				solanaAddress,
 				tonAddress: unlockingAddress,
 			});
-		},
-		[unlockingAddress],
-	);
-
-	const handleCreate = React.useCallback(
-		async (passphrase: string) => {
-			if (!unlockingAddress) {
-				return { privateKey: "", address: "" };
-			}
-			const created = await createKeystore(unlockingAddress, passphrase);
-			createdRef.current = created;
-			return { privateKey: created.privateKey, address: created.address };
+			return null;
 		},
 		[unlockingAddress],
 	);
 
 	const handleConfirmBackup = React.useCallback(() => {
-		const created = createdRef.current;
-		if (!created || !unlockingAddress) return;
-		createdRef.current = null;
-		accountRef.current = created.account;
+		const account = accountRef.current;
+		const keypair = solanaKeypairRef.current;
+		if (!account || !keypair || !unlockingAddress) return;
 		dispatch({
 			type: "set_authorized",
-			evmAddress: created.address,
+			evmAddress: account.address,
+			solanaAddress: keypair.publicKey.toBase58(),
 			tonAddress: unlockingAddress,
 		});
 	}, [unlockingAddress]);
 
+	// Imported keys are already in the user's hands, so they are not shown again
+	// as a backup. Only a Solana wallet auto-created alongside an EVM import
+	// gets the backup screen.
 	const handleImport = React.useCallback(
-		async (privateKey: string, passphrase: string) => {
-			if (!unlockingAddress) return;
-			const wallet = await importKeystore(unlockingAddress, privateKey, passphrase);
-			accountRef.current = wallet.account;
+		async (
+			privateKey: string,
+			solanaSecretKey: string,
+			passphrase: string,
+		): Promise<WalletBackup | null> => {
+			if (!unlockingAddress) return null;
+			const backup: WalletBackup = {};
+			const pastedSolana = solanaSecretKey.trim();
+			if (pastedSolana) validateSolanaSecretKey(pastedSolana);
+
+			let evmAccount: PrivateKeyAccount;
+			if (hasKeystore(unlockingAddress)) {
+				evmAccount = (await unlockKeystore(unlockingAddress, passphrase)).account;
+			} else {
+				evmAccount = (await importKeystore(unlockingAddress, privateKey, passphrase)).account;
+			}
+
+			let keypair: Keypair;
+			let solanaAddress: string;
+			if (pastedSolana) {
+				if (hasSolanaKeystore(unlockingAddress)) {
+					throw new Error("A Solana wallet already exists for this TON address.");
+				}
+				const imported = await importSolanaKeystore(unlockingAddress, pastedSolana, passphrase);
+				keypair = imported.keypair;
+				solanaAddress = imported.address;
+			} else if (hasSolanaKeystore(unlockingAddress)) {
+				const unlocked = await unlockSolanaKeystore(unlockingAddress, passphrase);
+				keypair = unlocked.keypair;
+				solanaAddress = unlocked.address;
+			} else {
+				const created = await createSolanaKeystore(unlockingAddress, passphrase);
+				keypair = created.keypair;
+				solanaAddress = created.address;
+				backup.solana = { address: created.address, secretKey: created.secretKey };
+			}
+
+			accountRef.current = evmAccount;
+			solanaKeypairRef.current = keypair;
+
+			if (backup.evm || backup.solana) {
+				return backup;
+			}
 			dispatch({
 				type: "set_authorized",
-				evmAddress: wallet.address,
+				evmAddress: evmAccount.address,
+				solanaAddress,
 				tonAddress: unlockingAddress,
 			});
+			return null;
 		},
 		[unlockingAddress],
 	);
 
 	const handleCancel = React.useCallback(() => {
-		createdRef.current = null;
 		dispatch({ type: "ton_disconnected" });
 	}, []);
 
@@ -345,6 +424,36 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			requireAccount();
 		},
 		[requireAccount],
+	);
+
+	const requireSolanaKeypair = React.useCallback(() => {
+		const keypair = solanaKeypairRef.current;
+		if (!keypair) {
+			throw new Error("Wallet is locked.");
+		}
+		return keypair;
+	}, []);
+
+	const solanaSignAndSend = React.useCallback(
+		async (transaction: Uint8Array): Promise<string> => {
+			const keypair = requireSolanaKeypair();
+			// Same contract as the external-wallet path: only a real simulation
+			// failure blocks the send; a network hiccup falls through to the RPC.
+			try {
+				await preflight(transaction);
+			} catch (e) {
+				if (e instanceof Error && e.message.startsWith("Transaction would fail")) {
+					throw e;
+				}
+			}
+			const tx = VersionedTransaction.deserialize(transaction);
+			tx.sign([keypair]);
+			return connection().sendRawTransaction(tx.serialize(), {
+				skipPreflight: true,
+				maxRetries: 3,
+			});
+		},
+		[requireSolanaKeypair],
 	);
 
 	const depositTonToEvm = React.useCallback(
@@ -402,11 +511,13 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 				return {
 					status: "authorized",
 					evmAddress: state.evmAddress,
+					solanaAddress: state.solanaAddress,
 					tonAddress: state.tonAddress,
 					logout,
 					evmSend,
 					evmSignTypedData,
 					evmSwitchChain,
+					solanaSignAndSend,
 					depositTonToEvm,
 					withdrawEvmToTon,
 				};
@@ -421,6 +532,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		logout,
 		openAuthModal,
 		retry,
+		solanaSignAndSend,
 		state,
 		withdrawEvmToTon,
 	]);
@@ -430,11 +542,11 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			<WalletAuthContext.Provider value={value}>{children}</WalletAuthContext.Provider>
 			{state.status === "unlocking" && (
 				<EvmKeyModal
-					key={`${state.tonAddress}:${state.hasKeystore}`}
+					key={`${state.tonAddress}:${state.hasKeystore}:${state.hasSolanaKeystore}`}
 					tonAddress={state.tonAddress}
 					hasKeystore={state.hasKeystore}
-					onUnlock={handleUnlock}
-					onCreate={handleCreate}
+					onUnlock={handleUnlockOrCreate}
+					onCreate={handleUnlockOrCreate}
 					onImport={handleImport}
 					onConfirmBackup={handleConfirmBackup}
 					onCancel={handleCancel}

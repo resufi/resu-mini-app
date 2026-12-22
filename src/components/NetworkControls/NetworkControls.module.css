@@ -109,6 +109,43 @@
 	border-color: #0098ea;
 }
 
+.sol {
+	background: #9945ff;
+	color: #ffffff;
+	border-color: #9945ff;
+}
+
+.pair {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.pair .pill {
+	width: auto;
+	gap: 6px;
+	padding: 0 11px;
+}
+
+@media (max-width: 560px) {
+	.pair {
+		gap: 4px;
+	}
+
+	.pair .pill {
+		height: 32px;
+		padding: 0 8px;
+		gap: 5px;
+		font-size: 12px;
+	}
+
+	.pair .pill svg {
+		width: 14px;
+		height: 14px;
+	}
+}
+
 .pill:active {
 	transform: scale(0.97);
 	transition-duration: 90ms;

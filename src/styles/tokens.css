@@ -140,6 +140,7 @@ html {
 
 body {
 	overscroll-behavior-y: none;
+	overflow-x: clip;
 	margin: 0;
 	background: var(--bg) var(--grain) 0 0 / 200px;
 	color: var(--fg);

@@ -10,18 +10,10 @@ import { rememberAddress } from "../../lib/addressMemory.ts";
 import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import css from "./Account.module.css";
 import { t } from "../../i18n/index.ts";
+import { TonMark } from "../TonMark/TonMark.tsx";
 
 const TON_BRAND = { bg: "#0098ea", fg: "#ffffff" };
 const SOLANA_BRAND = { bg: "#14151a", fg: "#ffffff" };
-
-const TonMark = ({ size = 18 }: { size?: number }) => (
-	<svg viewBox="4 4 16 16" width={size} height={size} aria-hidden="true">
-		<path
-			d="M6.2 5h11.6c1.1 0 1.8 1.2 1.2 2.1L12.9 17.8a1 1 0 0 1-1.8 0L5 7.1C4.4 6.2 5.1 5 6.2 5Zm5 1.8H7.1l4.1 7.4V6.8Zm1.6 0v7.4l4.1-7.4h-4.1Z"
-			fill="currentColor"
-		/>
-	</svg>
-);
 
 function brandOf(chain: ChainId) {
 	return chain === "ton" ? TON_BRAND : chain === "solana" ? SOLANA_BRAND : CHAIN_BRAND[chain];

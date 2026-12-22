@@ -35,7 +35,7 @@
 
 .band {
 	display: grid;
-	grid-template-columns: 1fr auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: var(--s3) var(--s5);
 	flex: 1 1 0;
@@ -164,8 +164,19 @@
 
 	.band {
 		flex: 0 0 auto;
-		gap: var(--s2) var(--s4);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s3);
 		padding: var(--s4);
+	}
+
+	.figures {
+		justify-items: start;
+		text-align: left;
+	}
+
+	.figures > span {
+		justify-items: start;
+		text-align: left;
 	}
 
 	.rate {

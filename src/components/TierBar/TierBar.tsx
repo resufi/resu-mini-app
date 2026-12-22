@@ -3,7 +3,6 @@ import { useId } from "react";
 import { POINTS_PER_USD_DAY, STARTER, TIERS } from "../../lib/tiers.ts";
 import css from "./TierBar.module.css";
 import { t } from "../../i18n/index.ts";
-import { navigate } from "../../lib/route.ts";
 
 function TierInfo({ current }: { current: string | null }) {
 	const id = useId();
@@ -72,31 +71,17 @@ function note(state: TierState) {
   return goal(Math.floor(state.deposited), next);
 }
 
-function openWalletPicker() {
-	const el = document.querySelector<HTMLElement>(
-		'[data-tour="wallet"] button, [data-tour="wallet"] [role="button"]',
-	);
-	if (el) el.click();
-	else navigate("/");
-}
-
 export const TierBar = ({ state, plain = false }: { state: TierState; plain?: boolean }) => {
   const { tier, ratio } = state.progress;
   const known = state.connected && !state.loading && state.deposited !== null;
-  const locked = !state.connected;
 
   return (
     <section
-      className={`${css.wrap} ${locked ? css.locked : ""} ${plain ? css.plain : ""}`}
+      className={`${css.wrap} ${plain ? css.plain : ""}`}
       aria-label={t("Your tier")}
       data-tier
     >
-      {locked && (
-				<button type="button" className={css.overlay} onClick={openWalletPicker}>
-					<span className={css.cta}>{t("Connect wallet")}</span>
-				</button>
-			)}
-      <div className={css.body} aria-hidden={locked || undefined}>
+      <div className={css.body}>
         <header className={css.head}>
           <span className={css.name}>
             <span className={css.caption}>{t("Tier")}</span>

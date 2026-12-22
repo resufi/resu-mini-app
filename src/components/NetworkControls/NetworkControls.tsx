@@ -5,6 +5,7 @@ import {
 	useWalletAuthContext,
 	type WalletAuthContextValue,
 } from "../../providers/WalletAuthProvider.tsx";
+import { TonMark } from "../TonMark/TonMark.tsx";
 import css from "./NetworkControls.module.css";
 
 function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
@@ -16,10 +17,11 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 		return (
 			<button
 				type="button"
-				className={css.pill}
+				className={`${css.pill} ${css.ton}`}
 				title={t("Disconnect wallet")}
 				onClick={() => void auth.logout()}
 			>
+				<TonMark size={16} />
 				{shortAddress(auth.tonAddress)}
 			</button>
 		);
@@ -29,9 +31,10 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 		return (
 			<button
 				type="button"
-				className={css.pill}
+				className={`${css.pill} ${css.ton}`}
 				onClick={() => void auth.openAuthModal()}
 			>
+				<TonMark size={16} />
 				{t("Connect wallet")}
 			</button>
 		);

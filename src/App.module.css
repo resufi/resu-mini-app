@@ -56,6 +56,7 @@
 }
 
 .content {
+	min-width: 0;
 	overflow-anchor: none;
 }
 
@@ -70,9 +71,13 @@
 
 .hero {
 	display: grid;
-	grid-template-columns: 1fr 320px;
+	grid-template-columns: minmax(0, 1fr) 320px;
 	gap: var(--s7);
 	align-items: start;
+}
+
+.hero > * {
+	min-width: 0;
 }
 
 .side {
@@ -84,7 +89,7 @@
 
 @media (max-width: 900px) {
 	.hero {
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s6);
 	}
 
@@ -232,6 +237,7 @@
 
 .openCard {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--s4);
 	padding: var(--s5);
 	background: var(--switch-bg);

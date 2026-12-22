@@ -39,6 +39,7 @@
 
 @media (max-width: 560px) {
 	.items {
+		flex-wrap: wrap;
 		gap: 10px;
 	}
 

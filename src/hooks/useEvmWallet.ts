@@ -14,7 +14,7 @@ import {
 } from "../lib/evmWalletConnect.ts";
 import { rememberAddress } from "../lib/addressMemory.ts";
 import { t } from "../i18n/index.ts";
-import { isTelegram } from "../lib/telegram.ts";
+import { TON_ONLY } from "../lib/telegram.ts";
 import { useWalletAuthContext, type WalletAuthContextValue } from "../providers/WalletAuthProvider.tsx";
 
 const REMEMBER_KEY = "resu:evm-wallet";
@@ -88,7 +88,7 @@ function chainKeyFor(chainId: number): string {
 
 export function useEvmWallet(target: EvmChainParams): EvmWallet {
 	const auth = useWalletAuthContext();
-	const telegram = isTelegram();
+	const telegram = TON_ONLY;
 	const [found, setFound] = useState<DiscoveredWallet[]>([]);
 	const [active, setActive] = useState<{ id: string; provider: Eip1193 } | null>(null);
 	const [wcDisconnect, setWcDisconnect] = useState<(() => Promise<void>) | null>(null);

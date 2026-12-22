@@ -31,7 +31,6 @@ import { poolsOfCategory, poolsOfChain } from "./lib/pools.ts";
 import { BridgeActions } from "./components/Bridge/BridgeActions.tsx";
 import type { EvmBridgeChain } from "./lib/bridge.ts";
 import { useWalletAuthContext } from "./providers/WalletAuthProvider.tsx";
-import { isTelegram } from "./lib/telegram.ts";
 import { CategoryGrid } from "./components/CategoryGrid/CategoryGrid.tsx";
 import { evmChain, EVM_CHAINS, valueDecimals } from "./lib/evm.ts";
 import { findPool, loadPool, savePool, shareDecimalsOf, type Pool } from "./lib/pools.ts";
@@ -228,7 +227,7 @@ export default function App() {
 						<ThemeToggle />
 					</span>
 					<AccountButton />
-					<NetworkControls chain={chain} solana={solana} evm={evm} />
+					<NetworkControls />
 				</span>
 			</header>
 
@@ -249,7 +248,7 @@ export default function App() {
 					evm={evm.address ?? null}
 					onTotal={setDeposited}
 				/>
-				{isTelegram() && <BridgeActions onGoToChain={goToBridgeChain} />}
+				<BridgeActions onGoToChain={goToBridgeChain} />
 				<TierBar state={tier} />
 			</div>
 
@@ -417,7 +416,7 @@ function EvmActions({
 	return (
 		<>
 			{!evm.address ? (
-				isTelegram() && auth.status !== "unavailable" ? (
+				auth.status !== "unavailable" ? (
 					<p className={css.state}>
 						{t("Connect your TON wallet to deposit.")}{" "}
 						{auth.status === "unauthorized" ? (

@@ -20,7 +20,7 @@ import solanaP0Mainnet from "../deployments/solana-p0-mainnet.json" with { type:
 import solanaP0Devnet from "../deployments/solana-p0-devnet.json" with { type: "json" };
 import { env } from "./env.ts";
 
-const SOLANA_NETWORK = (env("VITE_SOLANA_NETWORK") ?? "devnet") as
+const SOLANA_NETWORK = (env("VITE_SOLANA_NETWORK") ?? "mainnet") as
 	| "devnet"
 	| "mainnet";
 

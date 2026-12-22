@@ -149,8 +149,8 @@ function tonPool(
 	};
 }
 
-const TON_NETWORK = (env("VITE_NETWORK") ?? "testnet") as "testnet" | "mainnet";
-const SOLANA_NETWORK = (env("VITE_SOLANA_NETWORK") ?? "devnet") as
+const TON_NETWORK = (env("VITE_NETWORK") ?? "mainnet") as "testnet" | "mainnet";
+const SOLANA_NETWORK = (env("VITE_SOLANA_NETWORK") ?? "mainnet") as
 	| "devnet"
 	| "mainnet";
 

@@ -18,7 +18,6 @@ import {
 	unlockKeystore,
 	type CreatedWallet,
 } from "../lib/evmKeystore.ts";
-import { isTelegram } from "../lib/telegram.ts";
 
 type WalletAuthState =
 	| { status: "initial" }
@@ -117,10 +116,6 @@ export function getOmnistonClient(): Omniston {
 }
 
 export function WalletAuthProvider({ children }: { children: React.ReactNode }) {
-	if (!isTelegram()) {
-		return <>{children}</>;
-	}
-
 	return (
 		<OmnistonProvider omniston={getOmnistonClient()}>
 			<WalletAuthProviderInner>{children}</WalletAuthProviderInner>

@@ -1,24 +1,11 @@
 import { TonConnectButton } from "@tonconnect/ui-react";
-import type { useSolanaWallet } from "../../hooks/useSolanaWallet.ts";
-import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
-import type { ChainId } from "../../lib/chains.ts";
-import { EVM_CHAINS } from "../../lib/evm.ts";
 import { shortAddress } from "../../lib/format.ts";
-import { isTelegram } from "../../lib/telegram.ts";
 import { t } from "../../i18n/index.ts";
 import {
 	useWalletAuthContext,
 	type WalletAuthContextValue,
 } from "../../providers/WalletAuthProvider.tsx";
-import { SolanaConnect } from "../SolanaConnect/SolanaConnect.tsx";
-import { EvmConnect } from "../EvmConnect/EvmConnect.tsx";
 import css from "./NetworkControls.module.css";
-
-type Props = {
-	chain: ChainId;
-	solana: ReturnType<typeof useSolanaWallet>;
-	evm: EvmWallet;
-};
 
 function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 	if (auth.status === "unavailable") {
@@ -70,31 +57,16 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 	);
 }
 
-export function NetworkControls({ chain, solana, evm }: Props) {
+export function NetworkControls() {
 	const auth = useWalletAuthContext();
 
-	if (isTelegram()) {
-		// In Telegram the only allowed wallet is TON Connect, so injected EVM /
-		// WalletConnect / Solana connects are never rendered.
-		return (
-			<span className={css.controls}>
-				<span className={css.wallet} data-tour="wallet">
-					<TelegramAuthButton auth={auth} />
-				</span>
-			</span>
-		);
-	}
-
+	// The mini app is TON-only: TON Connect is the only wallet, in Telegram and
+	// in a plain browser alike. EVM / WalletConnect / Solana connects are never
+	// rendered.
 	return (
 		<span className={css.controls}>
 			<span className={css.wallet} data-tour="wallet">
-				{chain === "ton" ? (
-					<TonConnectButton />
-				) : chain in EVM_CHAINS ? (
-					<EvmConnect wallet={evm} chain={chain} />
-				) : (
-					<SolanaConnect wallet={solana} />
-				)}
+				<TelegramAuthButton auth={auth} />
 			</span>
 		</span>
 	);

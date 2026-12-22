@@ -33,7 +33,7 @@ export type Deployment = {
 	mandate: Mandate;
 };
 
-const NETWORK = (env("VITE_NETWORK") ?? "testnet") as
+const NETWORK = (env("VITE_NETWORK") ?? "mainnet") as
 	| "testnet"
 	| "mainnet";
 

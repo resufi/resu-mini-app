@@ -43,7 +43,7 @@ jobs:
           VITE_TONCONNECT_MANIFEST_URL: ${{ secrets.VITE_TONCONNECT_MANIFEST_URL }}
           VITE_TON_ENDPOINT: ${{ secrets.VITE_TON_ENDPOINT }}
           VITE_TONCENTER_API_KEY: ${{ secrets.VITE_TONCENTER_API_KEY }}
-          VITE_SOLANA_NETWORK: ${{ secrets.VITE_SOLANA_NETWORK || 'devnet' }}
+          VITE_SOLANA_NETWORK: ${{ secrets.VITE_SOLANA_NETWORK || 'mainnet' }}
           VITE_SOLANA_RPC: ${{ secrets.VITE_SOLANA_RPC }}
           VITE_HYPEREVM_RPC: ${{ secrets.VITE_HYPEREVM_RPC }}
           VITE_WALLETCONNECT_PROJECT_ID: ${{ secrets.VITE_WALLETCONNECT_PROJECT_ID }}

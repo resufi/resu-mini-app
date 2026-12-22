@@ -33,6 +33,13 @@ export function tg(): TelegramWebApp | null {
 	return host.Telegram?.WebApp ?? null;
 }
 
+/**
+ * This app is the TON-only mini app: TON Connect is the only allowed wallet,
+ * inside Telegram and when the site is opened in an ordinary browser alike.
+ * Browser EVM/Solana connectors are never shown.
+ */
+export const TON_ONLY = true;
+
 export function isTelegram(): boolean {
 	const app = tg();
 	return Boolean(app && app.platform && app.platform !== "unknown");

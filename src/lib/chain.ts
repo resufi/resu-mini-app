@@ -8,7 +8,7 @@ const TONCENTER = {
     testnet: 'https://testnet.toncenter.com/api/v2/jsonRPC',
 };
 
-const NETWORK = (env("VITE_NETWORK") ?? "testnet") as "testnet" | "mainnet";
+const NETWORK = (env("VITE_NETWORK") ?? "mainnet") as "testnet" | "mainnet";
 
 const ENDPOINT = env("VITE_TON_ENDPOINT") ?? TONCENTER[NETWORK];
 const API_KEY = env("VITE_TONCENTER_API_KEY");

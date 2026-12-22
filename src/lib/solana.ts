@@ -14,7 +14,7 @@ export type SolanaDeployment = {
 	mandate: Mandate;
 };
 
-const NETWORK = (env("VITE_SOLANA_NETWORK") ?? "devnet") as
+const NETWORK = (env("VITE_SOLANA_NETWORK") ?? "mainnet") as
 	| "devnet"
 	| "mainnet";
 

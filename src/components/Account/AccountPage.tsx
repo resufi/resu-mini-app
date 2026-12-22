@@ -250,7 +250,7 @@ export function AccountPage() {
 					)}
 				</section>
 
-				<WalletsCard ton={liveTon} solana={solana} evm={evm} />
+				<WalletsCard ton={liveTon} evm={evm} />
 
 				<section className={`${css.card} ${css.wide}`}>
 					<PointsPanel addresses={pointAddresses} />

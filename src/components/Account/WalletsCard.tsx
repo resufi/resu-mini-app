@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTonConnectUI } from "@tonconnect/ui-react";
-import type { useSolanaWallet } from "../../hooks/useSolanaWallet.ts";
 import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import { CHAINS, type ChainId } from "../../lib/chains.ts";
 import { CHAIN_BRAND } from "../../lib/chainBrand.ts";
@@ -8,8 +7,7 @@ import { EVM_CHAINS } from "../../lib/evm.ts";
 import { POOLS } from "../../lib/pools.ts";
 import { shortAddress } from "../../lib/format.ts";
 import { rememberAddress } from "../../lib/addressMemory.ts";
-import { SolanaConnect } from "../SolanaConnect/SolanaConnect.tsx";
-import { EvmConnect } from "../EvmConnect/EvmConnect.tsx";
+import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import css from "./Account.module.css";
 import { t } from "../../i18n/index.ts";
 
@@ -59,49 +57,47 @@ function ChainTile({ chain }: { chain: ChainId }) {
 
 type Props = {
 	ton: string | null;
-	solana: ReturnType<typeof useSolanaWallet>;
 	evm: EvmWallet;
 };
 
 const ORDER: ChainId[] = ["solana", "base", "robinhood", "hyperevm", "arbitrum", "monad", "ton"];
 const LIVE = new Set(POOLS.filter((p) => p.deployed).map((p) => p.chain));
 
-const ROWS = [...ORDER.filter((c) => LIVE.has(c)), ...[...LIVE].filter((c) => !ORDER.includes(c))].map((id) => ({
+// The mini app is TON-only: the TON wallet is connected through TON Connect and
+// the EVM account is derived from it, so there is no Solana row or connector.
+const ROWS = [
+	...ORDER.filter((c) => c !== "solana" && LIVE.has(c)),
+	...[...LIVE].filter((c) => c !== "solana" && !ORDER.includes(c)),
+].map((id) => ({
 	id,
 	name: CHAINS[id].name,
 	pools: POOLS.filter((p) => p.deployed && p.chain === id).map((p) => p.label),
 }));
 
-export function WalletsCard({ ton, solana, evm }: Props) {
+export function WalletsCard({ ton, evm }: Props) {
 	const [tonUI] = useTonConnectUI();
+	const auth = useWalletAuthContext();
 	const [copied, setCopied] = useState<string | null>(null);
 
 	const addressOf = (id: ChainId) =>
-		id === "ton" ? ton : id === "solana" ? solana.address : id in EVM_CHAINS ? evm.address : null;
+		id === "ton" ? ton : id in EVM_CHAINS ? evm.address : null;
 
 	function connectFor(id: ChainId): ReactNode {
-		if (id === "ton")
-			return (
-				<button
-					type="button"
-					className={css.connect}
-					style={{ background: TON_BRAND.bg, color: TON_BRAND.fg }}
-					onClick={() => void tonUI.openModal()}
-				>
-					<TonMark size={13} />
-					{t("Connect Wallet")}
-				</button>
-			);
-		if (id === "solana")
-			return (
-				<span className={css.connectSlot}>
-					<SolanaConnect wallet={solana} />
-				</span>
-			);
+		const brand = brandOf(id);
+		const open = () => {
+			if (auth.status === "unauthorized") void auth.openAuthModal();
+			else if (auth.status === "error") void auth.retry();
+		};
 		return (
-			<span className={css.connectSlot}>
-				<EvmConnect wallet={evm} chain={id} />
-			</span>
+			<button
+				type="button"
+				className={css.connect}
+				style={{ background: brand?.bg, color: brand?.fg }}
+				onClick={open}
+			>
+				{id === "ton" && <TonMark size={13} />}
+				{t("Connect Wallet")}
+			</button>
 		);
 	}
 
@@ -126,8 +122,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 		if (id === "ton") {
 			await tonUI.disconnect();
 			rememberAddress("ton", null);
-		} else if (id === "solana") await solana.disconnect();
-		else await evm.disconnect();
+		} else await evm.disconnect();
 	}
 
 	const count = ROWS.filter((r) => addressOf(r.id)).length;

@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -15,24 +14,9 @@ export default defineConfig(({ mode }) => ({
                 ),
             ),
         ),
-        // Dev-only: the Crossmint pilot key has no VITE_ prefix so Vite never
-        // exposes it to client env or bakes it into a production build.
-        __CROSSMINT_DEV_KEY__: JSON.stringify(
-            mode === 'development' ? loadEnv(mode, process.cwd(), '').CROSSMINT_API_KEY : undefined,
-        ),
     },
 
     plugins: [react()],
-
-    build: {
-        rollupOptions: {
-            // crossmint.html is a temporary pilot page; the app itself is index.html.
-            input: {
-                main: resolve(process.cwd(), 'index.html'),
-                crossmint: resolve(process.cwd(), 'crossmint.html'),
-            },
-        },
-    },
 
     server: {
         port: 5173,

@@ -383,7 +383,7 @@ function EvmActions({
 		return (
 			<KeyCard
 				title={t("Create your EVM wallet")}
-				text={t("Your EVM wallet is created on this device and encrypted with your passphrase. It is only needed to deposit on EVM networks.")}
+				text={t("Your EVM wallet is created through Crossmint and recovered with your email. It is only needed to deposit on EVM networks.")}
 				action={t("Create EVM wallet")}
 				onClick={auth.ensureKeystores}
 			/>
@@ -391,9 +391,9 @@ function EvmActions({
 	if (!auth.unlocked)
 		return (
 			<KeyCard
-				title={t("Unlock your wallet")}
-				text={t("Enter your passphrase to sign the transaction. The key never leaves this device.")}
-				action={t("Unlock wallet")}
+				title={t("Finish setting up your wallet")}
+				text={t("Sign in with your email to finish creating your embedded wallets.")}
+				action={t("Continue")}
 				onClick={auth.ensureKeystores}
 			/>
 		);
@@ -434,7 +434,7 @@ function SolanaActions({
 		return (
 			<KeyCard
 				title={t("Create your Solana wallet")}
-				text={t("Your Solana wallet is created on this device and encrypted with your passphrase. It is only needed to deposit on Solana.")}
+				text={t("Your Solana wallet is created through Crossmint and recovered with your email. It is only needed to deposit on Solana.")}
 				action={t("Create Solana wallet")}
 				onClick={auth.ensureKeystores}
 			/>
@@ -442,9 +442,9 @@ function SolanaActions({
 	if (!auth.unlocked)
 		return (
 			<KeyCard
-				title={t("Unlock your wallet")}
-				text={t("Enter your passphrase to sign the transaction. The key never leaves this device.")}
-				action={t("Unlock wallet")}
+				title={t("Finish setting up your wallet")}
+				text={t("Sign in with your email to finish creating your embedded wallets.")}
+				action={t("Continue")}
 				onClick={auth.ensureKeystores}
 			/>
 		);

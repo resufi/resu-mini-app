@@ -6,8 +6,8 @@ import css from "./ConnectExplainer.module.css";
 /**
  * Shown in place of the deposit form before the TON wallet is connected:
  * first what Resu is and how the three tiers split losses, then the single
- * connect action. EVM and Solana keys are created later, on demand, so the
- * first step stays one tap.
+ * connect action. EVM and Solana wallets are created later, on demand through
+ * Crossmint, so the first step stays one tap.
  */
 export function ConnectExplainer() {
 	const auth = useWalletAuthContext();
@@ -41,7 +41,7 @@ export function ConnectExplainer() {
 			</ol>
 
 			<p className={css.small}>
-				{t("EVM and Solana wallets are created on this device only when you need them, encrypted with your passphrase. They are never sent to any server.")}
+				{t("EVM and Solana wallets are created through Crossmint when you need them and recovered with your email. Resu never sees your keys.")}
 			</p>
 
 			{auth.status === "unavailable" ? (

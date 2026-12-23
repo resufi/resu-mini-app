@@ -1,8 +1,17 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => ({
     plugins: [react()],
+
+    resolve: {
+        alias: {
+            '@crossmint/client-sdk-react-ui': fileURLToPath(
+                new URL('./smoke.crossmint-stub.tsx', import.meta.url),
+            ),
+        },
+    },
 
     define: {
         'process.env.NODE_ENV': '"production"',

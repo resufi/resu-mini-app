@@ -1,78 +1,38 @@
 import { Omniston, OmnistonProvider, useOmniston } from "@ston-fi/omniston-sdk-react";
 import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
-import { Keypair, VersionedTransaction } from "@solana/web3.js";
+import {
+	EVMWallet,
+	SolanaWallet,
+	useCrossmintAuth,
+	useWallet,
+} from "@crossmint/client-sdk-react-ui";
+import { VersionedTransaction } from "@solana/web3.js";
 import * as React from "react";
-import type { PrivateKeyAccount } from "viem/accounts";
-import { EvmKeyModal, type WalletBackup } from "../components/Bridge/EvmKeyModal.tsx";
 import type { TypedDataPayload } from "../hooks/useEvmWallet.ts";
 import { rememberAddress } from "../lib/addressMemory.ts";
 import { omnistonApiUrl, TON_USDT, type BridgeTarget } from "../lib/bridge.ts";
 import {
-	createBridgeWalletClient,
 	executeEvmSourcedSwap,
 	executeTonSourcedSwap,
+	type BridgeEvmSigner,
 	type OrderQuote,
 } from "../lib/bridgeSwap.ts";
-import {
-	createKeystore,
-	exportEvmKey,
-	hasKeystore,
-	importKeystore,
-	KeystoreError,
-	readKeystore,
-	unlockKeystore,
-} from "../lib/evmKeystore.ts";
-import {
-	createSolanaKeystore,
-	exportSolanaKey,
-	hasSolanaKeystore,
-	importSolanaKeystore,
-	readSolanaKeystore,
-	unlockSolanaKeystore,
-	validateSolanaSecretKey,
-} from "../lib/solanaKeystore.ts";
-import { connection, preflight } from "../lib/solanaTx.ts";
+import { preflight } from "../lib/solanaTx.ts";
 
 type WalletAuthState =
 	| { status: "initial" }
 	| { status: "waiting-ton-wallet" }
-	| { status: "unlocking"; tonAddress: string; hasKeystore: boolean; hasSolanaKeystore: boolean }
+	| { status: "unlocking"; tonAddress: string }
 	| { status: "unauthorized" }
-	| {
-			status: "authorized";
-			evmAddress: string | null;
-			solanaAddress: string | null;
-			tonAddress: string;
-			hasKeystore: boolean;
-			hasSolanaKeystore: boolean;
-	  }
-	| { status: "error"; error: Error };
+	| { status: "authorized"; tonAddress: string }
+	| { status: "error"; error: Error; tonAddress: string | null };
 
 type WalletAuthAction =
 	| { type: "set_waiting_ton_wallet" }
-	| {
-			type: "ton_connected";
-			tonAddress: string;
-			evmAddress: string | null;
-			solanaAddress: string | null;
-			hasKeystore: boolean;
-			hasSolanaKeystore: boolean;
-	  }
+	| { type: "ton_connected"; tonAddress: string }
 	| { type: "ton_disconnected" }
-	| {
-			type: "ensure_keystores";
-			tonAddress: string;
-			hasKeystore: boolean;
-			hasSolanaKeystore: boolean;
-	  }
-	| {
-			type: "set_authorized";
-			evmAddress: string | null;
-			solanaAddress: string | null;
-			tonAddress: string;
-			hasKeystore: boolean;
-			hasSolanaKeystore: boolean;
-	  }
+	| { type: "ensure_keystores"; tonAddress: string }
+	| { type: "set_authorized"; tonAddress: string }
 	| { type: "set_error"; error: Error };
 
 export type DepositTonToEvmParams = {
@@ -101,10 +61,9 @@ export type WalletAuthContextValue =
 			tonAddress: string;
 			hasKeystore: boolean;
 			hasSolanaKeystore: boolean;
-			/** True while the decrypted signing keys are held in memory. */
+			/** True while the Crossmint EVM and Solana wallets are resolved and can sign. */
 			unlocked: boolean;
 			ensureKeystores: () => void;
-			exportKeys: (passphrase: string) => Promise<WalletBackup>;
 			logout: () => Promise<void>;
 			evmSend: (chain: string, to: string, data: string) => Promise<string>;
 			evmSignTypedData: (chain: string, typed: TypedDataPayload) => Promise<string>;
@@ -119,67 +78,38 @@ const WalletAuthContext = React.createContext<WalletAuthContextValue>({
 	status: "unavailable",
 });
 
-function walletAuthReducer(_state: WalletAuthState, action: WalletAuthAction): WalletAuthState {
+function walletAuthReducer(state: WalletAuthState, action: WalletAuthAction): WalletAuthState {
 	switch (action.type) {
 		case "set_waiting_ton_wallet":
 			return { status: "waiting-ton-wallet" };
 		case "ton_connected":
 			if (
-				_state.status === "authorized" &&
-				_state.tonAddress === action.tonAddress &&
-				_state.hasKeystore === action.hasKeystore &&
-				_state.hasSolanaKeystore === action.hasSolanaKeystore
+				(state.status === "authorized" || state.status === "unlocking") &&
+				state.tonAddress === action.tonAddress
 			) {
-				return _state;
+				return state;
 			}
-			return {
-				status: "authorized",
-				evmAddress: action.evmAddress,
-				solanaAddress: action.solanaAddress,
-				tonAddress: action.tonAddress,
-				hasKeystore: action.hasKeystore,
-				hasSolanaKeystore: action.hasSolanaKeystore,
-			};
+			return { status: "authorized", tonAddress: action.tonAddress };
 		case "ensure_keystores":
-			return {
-				status: "unlocking",
-				tonAddress: action.tonAddress,
-				hasKeystore: action.hasKeystore,
-				hasSolanaKeystore: action.hasSolanaKeystore,
-			};
+			if (state.status !== "authorized") return state;
+			return { status: "unlocking", tonAddress: action.tonAddress };
 		case "ton_disconnected":
-			if (_state.status === "unauthorized") {
-				return _state;
+			if (state.status === "unauthorized") {
+				return state;
 			}
 			return { status: "unauthorized" };
 		case "set_authorized":
-			return {
-				status: "authorized",
-				evmAddress: action.evmAddress,
-				solanaAddress: action.solanaAddress,
-				tonAddress: action.tonAddress,
-				hasKeystore: action.hasKeystore,
-				hasSolanaKeystore: action.hasSolanaKeystore,
-			};
+			return { status: "authorized", tonAddress: action.tonAddress };
 		case "set_error":
-			return { status: "error", error: action.error };
+			return {
+				status: "error",
+				error: action.error,
+				tonAddress:
+					state.status === "authorized" || state.status === "unlocking"
+						? state.tonAddress
+						: null,
+			};
 	}
-}
-
-// Connecting the TON wallet needs no passphrase: existing keystores are read
-// for their public addresses only, and whatever is missing is created later
-// when the user actually needs an EVM or Solana wallet.
-function connectedAction(tonAddress: string): WalletAuthAction {
-	const evm = readKeystore(tonAddress);
-	const solana = readSolanaKeystore(tonAddress);
-	return {
-		type: "ton_connected",
-		tonAddress,
-		evmAddress: evm?.evmAddress ?? null,
-		solanaAddress: solana?.solanaAddress ?? null,
-		hasKeystore: evm !== null,
-		hasSolanaKeystore: solana !== null,
-	};
 }
 
 function getError(error: unknown, fallback: string) {
@@ -198,6 +128,99 @@ export function getOmnistonClient(): Omniston {
 	return omnistonSingleton.client;
 }
 
+type CmWalletContext = ReturnType<typeof useWallet>;
+type CmWallet = NonNullable<CmWalletContext["wallet"]>;
+type CmWalletError = CmWalletContext["error"];
+
+type ResolvedWallet = { wallet: CmWallet; address: string; jwt: string };
+
+// Local chain keys mapped onto the Crossmint EVM chain identifiers. HyperEVM
+// and Monad are not offered by Crossmint yet and fail with a readable error.
+const CROSSMINT_EVM_CHAINS: Record<string, string> = {
+	base: "base",
+	arbitrum: "arbitrum",
+	robinhood: "robinhood-chain",
+};
+
+function crossmintChain(chainKey: string): string {
+	const cmChain = CROSSMINT_EVM_CHAINS[chainKey];
+	if (!cmChain) {
+		throw new Error(`Crossmint does not support ${chainKey} yet.`);
+	}
+	return cmChain;
+}
+
+function delay(ms: number) {
+	return new Promise<void>((resolve) => {
+		window.setTimeout(resolve, ms);
+	});
+}
+
+function readableMessage(message: string) {
+	const trimmed = message.trim();
+	if (!trimmed) return "";
+	try {
+		const parsed = JSON.parse(trimmed) as {
+			message?: unknown;
+			error?: unknown;
+		};
+		if (typeof parsed.message === "string" && parsed.message) return parsed.message;
+		if (typeof parsed.error === "string" && parsed.error) return parsed.error;
+		if (
+			parsed.error &&
+			typeof parsed.error === "object" &&
+			typeof (parsed.error as { message?: unknown }).message === "string"
+		) {
+			return (parsed.error as { message: string }).message;
+		}
+	} catch {
+		// Not JSON: fall through to the raw text.
+	}
+	return trimmed;
+}
+
+function mapWalletError(error: CmWalletError, fallback: string): Error {
+	if (!error) return new Error(fallback);
+	if (error.code === "region-blocked") {
+		return new Error("Crossmint is not available in your region.");
+	}
+	if (error.code === "network") {
+		return new Error("Crossmint network error. Please try again.");
+	}
+	const message = readableMessage(error.message);
+	return new Error(message || fallback);
+}
+
+function normalizeTypedDataDomain(domain: Record<string, unknown>) {
+	const rawChainId = domain.chainId;
+	let chainId = Number.NaN;
+	if (typeof rawChainId === "number") {
+		chainId = rawChainId;
+	} else if (typeof rawChainId === "bigint") {
+		chainId = Number(rawChainId);
+	} else if (typeof rawChainId === "string") {
+		chainId = rawChainId.startsWith("0x")
+			? Number.parseInt(rawChainId, 16)
+			: Number(rawChainId);
+	}
+	const { name, version, verifyingContract, salt } = domain;
+	if (
+		!name ||
+		!version ||
+		!verifyingContract ||
+		!Number.isFinite(chainId)
+	) {
+		throw new Error("Typed data domain is missing required fields.");
+	}
+	return {
+		name: String(name),
+		version: String(version),
+		chainId,
+		verifyingContract: verifyingContract as `0x${string}`,
+		...(salt ? { salt: salt as `0x${string}` } : {}),
+	};
+}
+
 export function WalletAuthProvider({ children }: { children: React.ReactNode }) {
 	return (
 		<OmnistonProvider omniston={getOmnistonClient()}>
@@ -210,54 +233,221 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	const tonWallet = useTonWallet();
 	const [tonConnectUI] = useTonConnectUI();
 	const omnistonClient = useOmniston();
+	const cmAuth = useCrossmintAuth();
+	const walletCtx = useWallet();
 
 	const [state, dispatch] = React.useReducer(walletAuthReducer, { status: "initial" });
+	const [addresses, setAddresses] = React.useState<{
+		evm: string | null;
+		solana: string | null;
+	}>({ evm: null, solana: null });
 
-	// The unlocked signing account lives only in memory. It is never put into
-	// React state or written to storage in plaintext; the encrypted keystore in
-	// localStorage is the only persisted form.
-	const accountRef = React.useRef<PrivateKeyAccount | null>(null);
-	const solanaKeypairRef = React.useRef<Keypair | null>(null);
+	const stateRef = React.useRef(state);
+	stateRef.current = state;
+	const ctxRef = React.useRef(walletCtx);
+	ctxRef.current = walletCtx;
+	const authRef = React.useRef(cmAuth);
+	authRef.current = cmAuth;
+	const jwtRef = React.useRef<string | null>(cmAuth.jwt ?? null);
+	jwtRef.current = cmAuth.jwt ?? null;
+	const emailRef = React.useRef<string | null>(cmAuth.user?.email ?? null);
+	emailRef.current = cmAuth.user?.email ?? null;
+
+	// Resolved Crossmint wallet instances plus the JWT they were resolved under.
+	// Signing is only valid while the session that created them is still current.
+	const evmWalletRef = React.useRef<ResolvedWallet | null>(null);
+	const solanaWalletRef = React.useRef<ResolvedWallet | null>(null);
+	const evmChainWalletsRef = React.useRef(new Map<string, CmWallet>());
+	const resolveRef = React.useRef<{ jwt: string; promise: Promise<void> } | null>(null);
+	const queueRef = React.useRef<Promise<unknown>>(Promise.resolve());
 	const authFlowRef = React.useRef<Promise<void> | null>(null);
 	const prevTonRef = React.useRef<string | null>(null);
+
+	const enqueue = React.useCallback(<T,>(fn: () => Promise<T>): Promise<T> => {
+		const run = queueRef.current.then(fn, fn);
+		queueRef.current = run.catch(() => undefined);
+		return run;
+	}, []);
+
+	const clearWalletRefs = React.useCallback(() => {
+		evmWalletRef.current = null;
+		solanaWalletRef.current = null;
+		evmChainWalletsRef.current = new Map();
+		resolveRef.current = null;
+	}, []);
+
+	const createArgs = React.useCallback((chain: string) => {
+		const email = emailRef.current;
+		return {
+			chain,
+			// The email is the recovery method; the device signer is the key
+			// Crossmint generates and keeps for signing on this device.
+			recoveryMethods: [
+				{ type: "email" as const, ...(email ? { email } : {}) },
+			],
+			signers: [{ type: "device" as const }],
+		};
+	}, []);
+
+	const createWalletOrThrow = React.useCallback(
+		async (jwt: string, chain: string): Promise<CmWallet> => {
+			let lastError: Error | null = null;
+			for (let attempt = 0; attempt < 3; attempt++) {
+				if (jwtRef.current !== jwt) {
+					throw new Error("Wallet is locked.");
+				}
+				const before = ctxRef.current.error;
+				const created = await enqueue(() =>
+					ctxRef.current.createWallet(createArgs(chain) as never),
+				);
+				if (created) return created as unknown as CmWallet;
+				// createWallet reports failures through the provider error state;
+				// give React a tick to publish it before deciding whether to retry.
+				await delay(60);
+				const after = ctxRef.current.error;
+				if (after && after !== before) {
+					const mapped = mapWalletError(after, "Crossmint wallet is unavailable.");
+					if (after.code === "region-blocked" || after.code === "network") {
+						throw mapped;
+					}
+					lastError = mapped;
+				} else {
+					lastError = new Error("Crossmint wallet is unavailable.");
+				}
+				await delay(300);
+			}
+			throw lastError ?? new Error("Crossmint wallet is unavailable.");
+		},
+		[createArgs, enqueue],
+	);
+
+	const resolveWallets = React.useCallback(
+		(jwt: string): Promise<void> => {
+			if (resolveRef.current && resolveRef.current.jwt === jwt) {
+				return resolveRef.current.promise;
+			}
+			const promise = (async () => {
+				try {
+					let evm = evmWalletRef.current;
+					if (!evm || evm.jwt !== jwt) {
+						let wallet = await enqueue(() =>
+							ctxRef.current.getWallet({ chain: "base" } as never),
+						);
+						if (jwtRef.current !== jwt) return;
+						if (!wallet) {
+							wallet = await createWalletOrThrow(jwt, "base");
+							if (jwtRef.current !== jwt) return;
+						}
+						const resolved = wallet as unknown as CmWallet;
+						const record: ResolvedWallet = { wallet: resolved, address: resolved.address, jwt };
+						evm = record;
+						evmWalletRef.current = record;
+						evmChainWalletsRef.current = new Map([["base", resolved]]);
+						setAddresses((prev) =>
+							prev.evm === record.address ? prev : { ...prev, evm: record.address },
+						);
+					} else {
+						evmChainWalletsRef.current.set("base", evm.wallet);
+					}
+
+					let solana = solanaWalletRef.current;
+					if (!solana || solana.jwt !== jwt) {
+						let wallet = await enqueue(() =>
+							ctxRef.current.getWallet({ chain: "solana" } as never),
+						);
+						if (jwtRef.current !== jwt) return;
+						if (!wallet) {
+							wallet = await createWalletOrThrow(jwt, "solana");
+							if (jwtRef.current !== jwt) return;
+						}
+						const resolved = wallet as unknown as CmWallet;
+						const record: ResolvedWallet = { wallet: resolved, address: resolved.address, jwt };
+						solana = record;
+						solanaWalletRef.current = record;
+						setAddresses((prev) =>
+							prev.solana === record.address
+								? prev
+								: { ...prev, solana: record.address },
+						);
+					}
+
+					const ton = prevTonRef.current;
+					if (ton && stateRef.current.status !== "authorized") {
+						dispatch({ type: "set_authorized", tonAddress: ton });
+					}
+				} catch (error) {
+					if (jwtRef.current !== jwt) return;
+					const current = stateRef.current;
+					if (current.status === "unauthorized" || current.status === "initial") {
+						return;
+					}
+					dispatch({
+						type: "set_error",
+						error:
+							error instanceof Error
+								? error
+								: mapWalletError(ctxRef.current.error, "Crossmint wallet is unavailable."),
+					});
+				}
+			})();
+			resolveRef.current = { jwt, promise };
+			void promise.finally(() => {
+				if (resolveRef.current?.promise === promise) {
+					resolveRef.current = null;
+				}
+			});
+			return promise;
+		},
+		[createWalletOrThrow, enqueue],
+	);
 
 	const tonAddress = tonWallet?.account.address ?? null;
 
 	React.useEffect(() => {
 		if (tonAddress) {
-			if (prevTonRef.current !== tonAddress) {
-				accountRef.current = null;
-				solanaKeypairRef.current = null;
-				prevTonRef.current = tonAddress;
+			prevTonRef.current = tonAddress;
+			dispatch({ type: "ton_connected", tonAddress });
+			const jwt = jwtRef.current;
+			if (jwt) {
+				const status = stateRef.current.status;
+				if (status === "authorized" || status === "unlocking" || status === "error") {
+					void resolveWallets(jwt);
+				}
 			}
-			dispatch(connectedAction(tonAddress));
 			return;
 		}
 
 		if (prevTonRef.current !== null) {
-			accountRef.current = null;
-			solanaKeypairRef.current = null;
 			prevTonRef.current = null;
-			// The EVM and Solana wallets are derived from the TON session, so they
-			// end with it; drop their remembered addresses instead of showing ghosts.
+			clearWalletRefs();
+			setAddresses({ evm: null, solana: null });
+			// The Crossmint evm and Solana wallets belong to the TON session, so
+			// they end with it; drop remembered addresses and the Crossmint login.
 			rememberAddress("ton", null);
 			rememberAddress("solana", null);
 			rememberAddress("evm", null);
+			void authRef.current.logout().catch(() => undefined);
 		}
-		// No TON session means no derived wallets either: never surface their
+		// No TON session means no Crossmint wallets either: never surface their
 		// remembered addresses (e.g. left over from before a reload).
 		rememberAddress("solana", null);
 		rememberAddress("evm", null);
 		dispatch({ type: "ton_disconnected" });
-	}, [tonAddress]);
+	}, [tonAddress, clearWalletRefs, resolveWallets]);
 
-	React.useEffect(
-		() => () => {
-			accountRef.current = null;
-			solanaKeypairRef.current = null;
-		},
-		[],
-	);
+	const jwt = cmAuth.jwt ?? null;
+	React.useEffect(() => {
+		if (!jwt) {
+			clearWalletRefs();
+			setAddresses({ evm: null, solana: null });
+			return;
+		}
+		if (!prevTonRef.current) return;
+		const status = stateRef.current.status;
+		if (status === "authorized" || status === "unlocking" || status === "error") {
+			void resolveWallets(jwt);
+		}
+	}, [jwt, clearWalletRefs, resolveWallets]);
 
 	const openAuthModal = React.useCallback(async () => {
 		if (authFlowRef.current) {
@@ -268,7 +458,9 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			try {
 				const existing = tonConnectUI.wallet;
 				if (existing) {
-					dispatch(connectedAction(existing.account.address));
+					prevTonRef.current = existing.account.address;
+					dispatch({ type: "ton_connected", tonAddress: existing.account.address });
+					if (jwtRef.current) void resolveWallets(jwtRef.current);
 					return;
 				}
 
@@ -301,15 +493,34 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		} finally {
 			authFlowRef.current = null;
 		}
-	}, [tonConnectUI]);
+	}, [tonConnectUI, resolveWallets]);
 
 	const retry = React.useCallback(async () => {
+		const current = stateRef.current;
+		const ton =
+			prevTonRef.current ?? (current.status === "error" ? current.tonAddress : null);
+		if (ton) {
+			dispatch({ type: "set_authorized", tonAddress: ton });
+			if (jwtRef.current) {
+				void resolveWallets(jwtRef.current);
+				return;
+			}
+			if (authRef.current.status === "logged-out") {
+				try {
+					authRef.current.login();
+				} catch (error) {
+					dispatch({ type: "set_error", error: getError(error, "Crossmint sign-in failed.") });
+				}
+			}
+			return;
+		}
 		await openAuthModal();
-	}, [openAuthModal]);
+	}, [openAuthModal, resolveWallets]);
 
 	const logout = React.useCallback(async () => {
-		accountRef.current = null;
-		solanaKeypairRef.current = null;
+		prevTonRef.current = null;
+		clearWalletRefs();
+		setAddresses({ evm: null, solana: null });
 		rememberAddress("ton", null);
 		rememberAddress("solana", null);
 		rememberAddress("evm", null);
@@ -322,242 +533,119 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			}
 		}
 
+		try {
+			await authRef.current.logout();
+		} catch {
+			// A missing Crossmint session is fine; the wallet refs are already gone.
+		}
+
 		dispatch({ type: "ton_disconnected" });
-	}, [tonConnectUI]);
+	}, [tonConnectUI, clearWalletRefs]);
 
 	const ensureKeystores = React.useCallback(() => {
-		if (state.status !== "authorized") return;
-		if (accountRef.current && solanaKeypairRef.current) return;
-		dispatch({
-			type: "ensure_keystores",
-			tonAddress: state.tonAddress,
-			hasKeystore: state.hasKeystore,
-			hasSolanaKeystore: state.hasSolanaKeystore,
-		});
-	}, [state]);
+		const current = stateRef.current;
+		if (current.status !== "authorized") return;
+		const jwtNow = jwtRef.current;
+		const evmReady = evmWalletRef.current?.jwt === jwtNow && jwtNow !== null;
+		const solanaReady = solanaWalletRef.current?.jwt === jwtNow && jwtNow !== null;
+		if (evmReady && solanaReady) return;
 
-	const exportKeys = React.useCallback(
-		async (passphrase: string): Promise<WalletBackup> => {
-			if (state.status !== "authorized") {
-				throw new Error("Wallet is not connected.");
-			}
-			const backup: WalletBackup = {};
-			if (hasKeystore(state.tonAddress)) {
-				const evm = await exportEvmKey(state.tonAddress, passphrase);
-				backup.evm = { address: evm.address, privateKey: evm.privateKey };
-			}
-			if (hasSolanaKeystore(state.tonAddress)) {
-				const solana = await exportSolanaKey(state.tonAddress, passphrase);
-				backup.solana = { address: solana.address, secretKey: solana.secretKey };
-			}
-			if (!backup.evm && !backup.solana) {
-				throw new KeystoreError("no-keystore", "No wallet is stored for this TON address.");
-			}
-			return backup;
-		},
-		[state],
-	);
-
-	const unlockingAddress = state.status === "unlocking" ? state.tonAddress : null;
-
-	// Unlock mode and create mode share one path: whatever keystore already
-	// exists for this TON address is unlocked with the passphrase, whatever is
-	// missing is created. Only newly created keys need a backup screen; if
-	// nothing was created the wallets authorize right away.
-	const handleUnlockOrCreate = React.useCallback(
-		async (passphrase: string): Promise<WalletBackup | null> => {
-			if (!unlockingAddress) return null;
-			const backup: WalletBackup = {};
-
-			let evmAccount: PrivateKeyAccount;
-			if (hasKeystore(unlockingAddress)) {
-				evmAccount = (await unlockKeystore(unlockingAddress, passphrase)).account;
-			} else {
-				const created = await createKeystore(unlockingAddress, passphrase);
-				evmAccount = created.account;
-				backup.evm = { address: created.address, privateKey: created.privateKey };
-			}
-
-			let keypair: Keypair;
-			let solanaAddress: string;
-			if (hasSolanaKeystore(unlockingAddress)) {
-				const unlocked = await unlockSolanaKeystore(unlockingAddress, passphrase);
-				keypair = unlocked.keypair;
-				solanaAddress = unlocked.address;
-			} else {
-				const created = await createSolanaKeystore(unlockingAddress, passphrase);
-				keypair = created.keypair;
-				solanaAddress = created.address;
-				backup.solana = { address: created.address, secretKey: created.secretKey };
-			}
-
-			accountRef.current = evmAccount;
-			solanaKeypairRef.current = keypair;
-
-			if (backup.evm || backup.solana) {
-				return backup;
-			}
-			dispatch({
-				type: "set_authorized",
-				evmAddress: evmAccount.address,
-				solanaAddress,
-				tonAddress: unlockingAddress,
-				hasKeystore: hasKeystore(unlockingAddress),
-				hasSolanaKeystore: hasSolanaKeystore(unlockingAddress),
-			});
-			return null;
-		},
-		[unlockingAddress],
-	);
-
-	const handleConfirmBackup = React.useCallback(() => {
-		const account = accountRef.current;
-		const keypair = solanaKeypairRef.current;
-		if (!account || !keypair || !unlockingAddress) return;
-		dispatch({
-			type: "set_authorized",
-			evmAddress: account.address,
-			solanaAddress: keypair.publicKey.toBase58(),
-			tonAddress: unlockingAddress,
-			hasKeystore: hasKeystore(unlockingAddress),
-			hasSolanaKeystore: hasSolanaKeystore(unlockingAddress),
-		});
-	}, [unlockingAddress]);
-
-	// Imported keys are already in the user's hands, so they are not shown again
-	// as a backup. Only a Solana wallet auto-created alongside an EVM import
-	// gets the backup screen.
-	const handleImport = React.useCallback(
-		async (
-			privateKey: string,
-			solanaSecretKey: string,
-			passphrase: string,
-		): Promise<WalletBackup | null> => {
-			if (!unlockingAddress) return null;
-			const backup: WalletBackup = {};
-			const pastedSolana = solanaSecretKey.trim();
-			if (pastedSolana) validateSolanaSecretKey(pastedSolana);
-
-			let evmAccount: PrivateKeyAccount;
-			if (hasKeystore(unlockingAddress)) {
-				evmAccount = (await unlockKeystore(unlockingAddress, passphrase)).account;
-			} else {
-				evmAccount = (await importKeystore(unlockingAddress, privateKey, passphrase)).account;
-			}
-
-			let keypair: Keypair;
-			let solanaAddress: string;
-			if (pastedSolana) {
-				if (hasSolanaKeystore(unlockingAddress)) {
-					throw new Error("A Solana wallet already exists for this TON address.");
-				}
-				const imported = await importSolanaKeystore(unlockingAddress, pastedSolana, passphrase);
-				keypair = imported.keypair;
-				solanaAddress = imported.address;
-			} else if (hasSolanaKeystore(unlockingAddress)) {
-				const unlocked = await unlockSolanaKeystore(unlockingAddress, passphrase);
-				keypair = unlocked.keypair;
-				solanaAddress = unlocked.address;
-			} else {
-				const created = await createSolanaKeystore(unlockingAddress, passphrase);
-				keypair = created.keypair;
-				solanaAddress = created.address;
-				backup.solana = { address: created.address, secretKey: created.secretKey };
-			}
-
-			accountRef.current = evmAccount;
-			solanaKeypairRef.current = keypair;
-
-			if (backup.evm || backup.solana) {
-				return backup;
-			}
-			dispatch({
-				type: "set_authorized",
-				evmAddress: evmAccount.address,
-				solanaAddress,
-				tonAddress: unlockingAddress,
-				hasKeystore: hasKeystore(unlockingAddress),
-				hasSolanaKeystore: hasSolanaKeystore(unlockingAddress),
-			});
-			return null;
-		},
-		[unlockingAddress],
-	);
-
-	// The wallet modal is only opened on demand (ensureKeystores), so closing it
-	// must not drop the TON session: go back to the TON-only state.
-	const handleCancel = React.useCallback(() => {
-		accountRef.current = null;
-		solanaKeypairRef.current = null;
-		if (tonAddress) {
-			dispatch(connectedAction(tonAddress));
-		} else {
-			dispatch({ type: "ton_disconnected" });
+		if (jwtNow) {
+			dispatch({ type: "ensure_keystores", tonAddress: current.tonAddress });
+			void resolveWallets(jwtNow);
+			return;
 		}
-	}, [tonAddress]);
-
-	const handleDisconnectTon = React.useCallback(async () => {
-		await logout();
-	}, [logout]);
-
-	const requireAccount = React.useCallback(() => {
-		const account = accountRef.current;
-		if (!account) {
-			throw new Error("Wallet is locked.");
+		if (authRef.current.status === "logged-out") {
+			try {
+				authRef.current.login();
+			} catch (error) {
+				dispatch({ type: "set_error", error: getError(error, "Crossmint sign-in failed.") });
+			}
 		}
-		return account;
+	}, [resolveWallets]);
+
+	const requireJwt = React.useCallback(() => {
+		const jwtNow = jwtRef.current;
+		if (!jwtNow) {
+			throw new Error("Sign in with your email to use your wallet.");
+		}
+		return jwtNow;
 	}, []);
 
+	const getEvmWalletForChain = React.useCallback(
+		async (chainKey: string, cmChain: string): Promise<CmWallet> => {
+			const jwtNow = requireJwt();
+			const cached = evmChainWalletsRef.current.get(cmChain);
+			if (cached) return cached;
+			const base = evmWalletRef.current;
+			if (!base || base.jwt !== jwtNow) {
+				throw new Error("Create your EVM wallet first.");
+			}
+			const wallet = await enqueue(() =>
+				ctxRef.current.getWallet({ chain: cmChain } as never),
+			);
+			if (!wallet) {
+				throw mapWalletError(
+					ctxRef.current.error,
+					`Crossmint wallet is unavailable on ${chainKey}.`,
+				);
+			}
+			const resolved = wallet as unknown as CmWallet;
+			evmChainWalletsRef.current.set(cmChain, resolved);
+			return resolved;
+		},
+		[enqueue, requireJwt],
+	);
+
 	const evmSend = React.useCallback(
-		async (chain: string, to: string, data: string) => {
-			const account = requireAccount();
-			const walletClient = createBridgeWalletClient(chain, account);
-			return walletClient.sendTransaction({
-				account,
+		async (chainKey: string, to: string, data: string) => {
+			const cmChain = crossmintChain(chainKey);
+			const wallet = await getEvmWalletForChain(chainKey, cmChain);
+			const result = await EVMWallet.from(wallet).sendTransaction({
 				to: to as `0x${string}`,
 				data: data as `0x${string}`,
 			});
+			return result.hash;
 		},
-		[requireAccount],
+		[getEvmWalletForChain],
 	);
 
 	const evmSignTypedData = React.useCallback(
-		async (chain: string, typed: TypedDataPayload) => {
-			const account = requireAccount();
-			const walletClient = createBridgeWalletClient(chain, account);
-			return walletClient.signTypedData({
-				account,
-				domain: typed.domain,
+		async (chainKey: string, typed: TypedDataPayload) => {
+			const cmChain = crossmintChain(chainKey);
+			const wallet = await getEvmWalletForChain(chainKey, cmChain);
+			const domain = normalizeTypedDataDomain(typed.domain);
+			const result = await EVMWallet.from(wallet).signTypedData({
+				domain,
 				types: typed.types,
 				primaryType: typed.primaryType,
 				message: typed.message,
+				chain: cmChain,
 			} as never);
+			if (!result.signature) throw new Error("Crossmint returned no signature.");
+			return result.signature;
 		},
-		[requireAccount],
+		[getEvmWalletForChain],
 	);
 
 	const evmSwitchChain = React.useCallback(
-		async (_chain: string) => {
-			// The local account signs for every configured EVM chain; there is
-			// no external wallet to switch.
-			requireAccount();
+		async (chainKey: string) => {
+			requireJwt();
+			const cmChain = crossmintChain(chainKey);
+			await getEvmWalletForChain(chainKey, cmChain);
 		},
-		[requireAccount],
+		[getEvmWalletForChain, requireJwt],
 	);
-
-	const requireSolanaKeypair = React.useCallback(() => {
-		const keypair = solanaKeypairRef.current;
-		if (!keypair) {
-			throw new Error("Wallet is locked.");
-		}
-		return keypair;
-	}, []);
 
 	const solanaSignAndSend = React.useCallback(
 		async (transaction: Uint8Array): Promise<string> => {
-			const keypair = requireSolanaKeypair();
-			// Same contract as the external-wallet path: only a real simulation
-			// failure blocks the send; a network hiccup falls through to the RPC.
+			requireJwt();
+			const solana = solanaWalletRef.current;
+			if (!solana) {
+				throw new Error("Create your Solana wallet first.");
+			}
+			// Same contract as before: only a real simulation failure blocks the
+			// send; a network hiccup falls through to the transaction submit.
 			try {
 				await preflight(transaction);
 			} catch (e) {
@@ -566,18 +654,18 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 				}
 			}
 			const tx = VersionedTransaction.deserialize(transaction);
-			tx.sign([keypair]);
-			return connection().sendRawTransaction(tx.serialize(), {
-				skipPreflight: true,
-				maxRetries: 3,
+			const result = await SolanaWallet.from(solana.wallet).sendTransaction({
+				transaction: tx as never,
 			});
+			return result.hash;
 		},
-		[requireSolanaKeypair],
+		[requireJwt],
 	);
 
 	const depositTonToEvm = React.useCallback(
 		async ({ quote, target, onWalletSigned }: DepositTonToEvmParams) => {
-			if (!tonAddress || state.status !== "authorized" || !state.evmAddress) {
+			const evmAddress = evmWalletRef.current?.address ?? addresses.evm;
+			if (!tonAddress || stateRef.current.status !== "authorized" || !evmAddress) {
 				throw new Error("Create your EVM wallet first.");
 			}
 
@@ -585,27 +673,35 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 				inputAsset: TON_USDT,
 				inputWalletAddress: tonAddress,
 				outputAsset: target.asset,
-				outputWalletAddress: state.evmAddress,
+				outputWalletAddress: evmAddress,
 				quote,
 				tonConnectUiController: tonConnectUI,
 				omnistonClient,
 				onWalletSigned: onWalletSigned ?? (() => undefined),
 			});
 		},
-		[omnistonClient, state, tonAddress, tonConnectUI],
+		[addresses.evm, omnistonClient, tonAddress, tonConnectUI],
 	);
 
 	const withdrawEvmToTon = React.useCallback(
 		async ({ quote, source, recipient, onWalletSigned }: WithdrawEvmToTonParams) => {
-			if (state.status !== "authorized" || !state.evmAddress) {
+			const evmAddress = evmWalletRef.current?.address ?? addresses.evm;
+			if (stateRef.current.status !== "authorized" || !evmAddress) {
 				throw new Error("Wallet is not connected.");
 			}
-			const account = requireAccount();
+			const signer: BridgeEvmSigner = {
+				address: evmAddress,
+				signTypedData: (typed) =>
+					evmSignTypedData(
+						source.chain,
+						typed as unknown as TypedDataPayload,
+					) as Promise<`0x${string}`>,
+			};
 
 			await executeEvmSourcedSwap({
-				account,
+				signer,
 				inputAsset: source.asset,
-				inputWalletAddress: state.evmAddress,
+				inputWalletAddress: evmAddress,
 				outputAsset: TON_USDT,
 				outputWalletAddress: recipient,
 				quote,
@@ -613,8 +709,15 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 				onWalletSigned: onWalletSigned ?? (() => undefined),
 			});
 		},
-		[omnistonClient, requireAccount, state],
+		[addresses.evm, evmSignTypedData, omnistonClient],
 	);
+
+	const unlocked =
+		jwt !== null &&
+		evmWalletRef.current !== null &&
+		solanaWalletRef.current !== null &&
+		evmWalletRef.current.jwt === jwt &&
+		solanaWalletRef.current.jwt === jwt;
 
 	const value = React.useMemo<WalletAuthContextValue>(() => {
 		switch (state.status) {
@@ -629,14 +732,13 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			case "authorized":
 				return {
 					status: "authorized",
-					evmAddress: state.evmAddress,
-					solanaAddress: state.solanaAddress,
+					evmAddress: addresses.evm,
+					solanaAddress: addresses.solana,
 					tonAddress: state.tonAddress,
-					hasKeystore: state.hasKeystore,
-					hasSolanaKeystore: state.hasSolanaKeystore,
-					unlocked: accountRef.current !== null && solanaKeypairRef.current !== null,
+					hasKeystore: addresses.evm !== null,
+					hasSolanaKeystore: addresses.solana !== null,
+					unlocked,
 					ensureKeystores,
-					exportKeys,
 					logout,
 					evmSend,
 					evmSignTypedData,
@@ -649,10 +751,11 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 				return { status: "error", error: state.error, retry };
 		}
 	}, [
+		addresses.evm,
+		addresses.solana,
 		depositTonToEvm,
 		ensureKeystores,
 		evmSend,
-		exportKeys,
 		evmSignTypedData,
 		evmSwitchChain,
 		logout,
@@ -660,27 +763,11 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		retry,
 		solanaSignAndSend,
 		state,
+		unlocked,
 		withdrawEvmToTon,
 	]);
 
-	return (
-		<>
-			<WalletAuthContext.Provider value={value}>{children}</WalletAuthContext.Provider>
-			{state.status === "unlocking" && (
-				<EvmKeyModal
-					key={`${state.tonAddress}:${state.hasKeystore}:${state.hasSolanaKeystore}`}
-					tonAddress={state.tonAddress}
-					hasKeystore={state.hasKeystore}
-					onUnlock={handleUnlockOrCreate}
-					onCreate={handleUnlockOrCreate}
-					onImport={handleImport}
-					onConfirmBackup={handleConfirmBackup}
-					onCancel={handleCancel}
-					onDisconnectTon={handleDisconnectTon}
-				/>
-			)}
-		</>
-	);
+	return <WalletAuthContext.Provider value={value}>{children}</WalletAuthContext.Provider>;
 }
 
 export function useWalletAuthContext(): WalletAuthContextValue {

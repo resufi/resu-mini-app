@@ -252,8 +252,8 @@ export function NetworkControls() {
 	const auth = useWalletAuthContext();
 
 	// The mini app is TON-only: TON Connect is the only external wallet, in
-	// Telegram and in a plain browser alike. The EVM and Solana wallets are the
-	// embedded keystores unlocked through TON Connect.
+	// Telegram and in a plain browser alike. The EVM and Solana wallets are
+	// Crossmint embedded wallets tied to the TON Connect session.
 	return (
 		<span className={css.controls}>
 			{auth.status === "authorized" ? (

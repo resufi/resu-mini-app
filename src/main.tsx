@@ -4,6 +4,11 @@ import { useLang } from './i18n/index.ts';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { THEME, TonConnectUIProvider } from '@tonconnect/ui-react';
+import {
+  CrossmintAuthProvider,
+  CrossmintProvider,
+  CrossmintWalletProvider,
+} from '@crossmint/client-sdk-react-ui';
 import App from './App';
 import './styles/tokens.css';
 import { env } from "./lib/env.ts";
@@ -66,8 +71,16 @@ function Root() {
     );
 }
 
+const crossmintApiKey = env("VITE_CROSSMINT_API_KEY") ?? "";
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-        <Root />
+        <CrossmintProvider apiKey={crossmintApiKey}>
+            <CrossmintAuthProvider loginMethods={["email"]}>
+                <CrossmintWalletProvider>
+                    <Root />
+                </CrossmintWalletProvider>
+            </CrossmintAuthProvider>
+        </CrossmintProvider>
     </React.StrictMode>,
 );

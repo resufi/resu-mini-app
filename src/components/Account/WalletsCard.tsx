@@ -58,7 +58,8 @@ const ORDER: ChainId[] = ["solana", "base", "robinhood", "hyperevm", "arbitrum",
 const LIVE = new Set(POOLS.filter((p) => p.deployed).map((p) => p.chain));
 
 // The mini app is TON-only: the TON wallet is connected through TON Connect and
-// the EVM and Solana accounts are derived from it, so Solana is always listed.
+// the EVM and Solana accounts are Crossmint embedded wallets tied to the same
+// TON session, so Solana is always listed.
 const ROWS = [
 	"solana" as ChainId,
 	...ORDER.filter((c) => c !== "solana" && LIVE.has(c)),
@@ -231,16 +232,13 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 					);
 				})}
 			</ul>
-			{auth.status === "authorized" && (auth.hasKeystore || auth.hasSolanaKeystore) && (
+			{auth.status === "authorized" && (
 				<button type="button" className={css.backupBtn} onClick={() => setExportOpen(true)}>
 					{t("Show backup keys")}
 				</button>
 			)}
 			{exportOpen && auth.status === "authorized" && (
 				<EvmKeyModal
-					exportKey={auth.exportKeys}
-					hasKeystore={auth.hasKeystore}
-					tonAddress={auth.tonAddress}
 					onCancel={() => setExportOpen(false)}
 					onDone={() => setExportOpen(false)}
 				/>

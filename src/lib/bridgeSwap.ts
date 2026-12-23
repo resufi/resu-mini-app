@@ -9,7 +9,6 @@ import {
 import type { useTonConnectUI } from "@tonconnect/ui-react";
 import {
 	createPublicClient,
-	createWalletClient,
 	defineChain,
 	encodeAbiParameters,
 	hexToBytes,
@@ -24,7 +23,6 @@ import {
 	type Chain,
 	type Hex,
 } from "viem";
-import type { PrivateKeyAccount } from "viem/accounts";
 import type { ChainId } from "./chains.ts";
 import { evmChain, evmRpc } from "./evm.ts";
 import {
@@ -70,13 +68,20 @@ export function createBridgePublicClient(chainKey: string) {
 	});
 }
 
-export function createBridgeWalletClient(chainKey: string, account: PrivateKeyAccount) {
-	return createWalletClient({
-		account,
-		chain: bridgeViemChain(chainKey),
-		transport: bridgeTransport(chainKey),
-	});
-}
+/**
+ * Minimal EVM signer needed by the bridge: the embedded Crossmint wallet signs
+ * EIP-712 payloads (the EIP-2612 permit and the Omniston order) and submits
+ * transactions through its own relayer; no local key ever exists here.
+ */
+export type BridgeEvmSigner = {
+	address: string;
+	signTypedData(typed: {
+		domain: Record<string, unknown>;
+		types: Record<string, Array<{ name: string; type: string }>>;
+		primaryType: string;
+		message: Record<string, unknown>;
+	}): Promise<Hex>;
+};
 
 export function requestOrderQuote({
 	amount,
@@ -206,7 +211,6 @@ export async function executeTonSourcedSwap({
 }
 
 export async function executeEvmSourcedSwap({
-	account,
 	inputAsset,
 	inputWalletAddress,
 	onWalletSigned,
@@ -214,8 +218,8 @@ export async function executeEvmSourcedSwap({
 	outputAsset,
 	outputWalletAddress,
 	quote,
+	signer,
 }: {
-	account: PrivateKeyAccount;
 	inputAsset: BridgeAsset;
 	inputWalletAddress: string;
 	onWalletSigned: () => void;
@@ -223,14 +227,14 @@ export async function executeEvmSourcedSwap({
 	outputAsset: BridgeAsset;
 	outputWalletAddress: string;
 	quote: OrderQuote;
+	signer: BridgeEvmSigner;
 }) {
-	if (account.address.toLowerCase() !== inputWalletAddress.toLowerCase()) {
+	if (signer.address.toLowerCase() !== inputWalletAddress.toLowerCase()) {
 		throw new Error("Wallet account does not match the withdrawal address.");
 	}
 
 	const chainKey = inputAsset.id.chain.$case;
 	const publicClient = createBridgePublicClient(chainKey);
-	const walletClient = createBridgeWalletClient(chainKey, account);
 
 	const sourceAddress = createAssetChainAddress(inputAsset, inputWalletAddress);
 	const destinationAddress = createAssetChainAddress(outputAsset, outputWalletAddress);
@@ -239,7 +243,7 @@ export async function executeEvmSourcedSwap({
 		omnistonClient,
 		publicClient,
 		quote,
-		walletClient,
+		signer,
 		inputWalletAddress: sourceAddress,
 		outputWalletAddress: destinationAddress,
 	});
@@ -271,7 +275,6 @@ const EIP2612_PERMIT_PARAMETERS = parseAbiParameters(
 	"address owner, address spender, uint256 value, uint256 nonce, uint256 deadline",
 );
 
-type BridgeWalletClient = ReturnType<typeof createBridgeWalletClient>;
 type BridgePublicClient = ReturnType<typeof createBridgePublicClient>;
 
 async function buildEip2612PermitData({
@@ -279,13 +282,13 @@ async function buildEip2612PermitData({
 	ownerAddress,
 	publicClient,
 	quote,
-	walletClient,
+	signer,
 }: {
 	asset: BridgeAsset;
 	ownerAddress: Address;
 	publicClient: BridgePublicClient;
 	quote: OrderQuote;
-	walletClient: BridgeWalletClient;
+	signer: BridgeEvmSigner;
 }) {
 	if (!isHtlcOrderQuote(quote)) {
 		throw new Error("Only HTLC-backed cross-chain order quotes can be authorized with EIP-2612.");
@@ -321,12 +324,11 @@ async function buildEip2612PermitData({
 		deadline,
 	};
 
-	const permitSignature = await walletClient.signTypedData({
-		domain: permitConfig.domain,
-		types: EIP2612_PERMIT_TYPES,
+	const permitSignature = await signer.signTypedData({
+		domain: permitConfig.domain as unknown as Record<string, unknown>,
+		types: EIP2612_PERMIT_TYPES as unknown as Record<string, Array<{ name: string; type: string }>>,
 		primaryType: "Permit",
-		message: permitMessage,
-		account: walletClient.account,
+		message: permitMessage as unknown as Record<string, unknown>,
 	});
 
 	return {
@@ -359,7 +361,7 @@ async function buildSignedOrderRegistration({
 	omnistonClient,
 	publicClient,
 	quote,
-	walletClient,
+	signer,
 	inputWalletAddress,
 	outputWalletAddress,
 }: {
@@ -367,7 +369,7 @@ async function buildSignedOrderRegistration({
 	omnistonClient: Omniston;
 	publicClient: BridgePublicClient;
 	quote: OrderQuote;
-	walletClient: BridgeWalletClient;
+	signer: BridgeEvmSigner;
 	inputWalletAddress: ChainAddress;
 	outputWalletAddress: ChainAddress;
 }) {
@@ -383,7 +385,7 @@ async function buildSignedOrderRegistration({
 		ownerAddress: inputWalletAddress.chain.value as Address,
 		publicClient,
 		quote,
-		walletClient,
+		signer,
 	});
 
 	const evmOrderPayload = await omnistonClient.evmBuildOrderPayload({
@@ -408,9 +410,11 @@ async function buildSignedOrderRegistration({
 		domain: {
 			chainId: number | string;
 			verifyingContract: `0x${string}`;
+			[key: string]: unknown;
 		};
 		message: {
 			makerAsset: `0x${string}`;
+			[key: string]: unknown;
 		};
 		primaryType: string;
 		types: Record<string, Array<{ name: string; type: string }>>;
@@ -418,14 +422,13 @@ async function buildSignedOrderRegistration({
 
 	const chainId = Number(orderTypedData.domain.chainId);
 
-	const orderSignature = await walletClient.signTypedData({
+	const orderSignature = await signer.signTypedData({
 		...orderTypedData,
 		domain: {
 			...orderTypedData.domain,
 			chainId,
 		},
-		account: walletClient.account,
-	} as never);
+	});
 
 	const registerRequest: RegisterSignedOrderRequest = {
 		quoteId: quote.quoteId,

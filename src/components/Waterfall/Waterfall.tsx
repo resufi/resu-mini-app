@@ -108,7 +108,7 @@ export function Waterfall({
 				<div className={s.headline}>
 					<h2 className={s.title}>
 						{t("Risk tiers")}
-						<span className="muted">
+						<span className={`muted ${s.subtitle}`}>
 							{" "}
 							{t("- protected on top, a loss hits the bottom first")}
 						</span>
@@ -167,7 +167,19 @@ export function Waterfall({
 											>
 												{view.label}
 											</span>
-											<span className={s.caption}>{t(view.caption)}</span>
+											<span className={s.caption}>
+												{(() => {
+													const [head, ...rest] = t(view.caption).split(" · ");
+													return (
+														<>
+															{head}
+															{rest.length > 0 && (
+																<span className={s.captionExtra}> · {rest.join(" · ")}</span>
+															)}
+														</>
+													);
+												})()}
+											</span>
 											<Earnings usd={1000} yearlyRate={rateNow} per dayOnlyOnMobile className={s.earn} />
 										</>
 									);
@@ -202,7 +214,9 @@ export function Waterfall({
 						<span className="num">
 							{fmtAmount(headroom, 2, BigInt(decimals))}
 						</span>
-						{t(". A loss larger than this is rejected outright.")}
+						<span className={s.capExtra}>
+							{t(". A loss larger than this is rejected outright.")}
+						</span>
 					</p>
 				</div>
 			)}

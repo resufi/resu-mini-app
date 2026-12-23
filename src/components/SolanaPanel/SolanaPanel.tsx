@@ -8,6 +8,7 @@ import type { useSolanaWallet } from "../../hooks/useSolanaWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import css from "../DepositPanel/DepositPanel.module.css";
 import pos from "../PositionsPanel/PositionsPanel.module.css";
+import hint from "../YieldHint/YieldHint.module.css";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
 
@@ -39,6 +40,7 @@ export function SolanaPanel({
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
 	const [copied, setCopied] = useState(false);
+	const [showInfo, setShowInfo] = useState(false);
 
 	async function copyAddress() {
 		if (!wallet.address) return;
@@ -110,7 +112,7 @@ export function SolanaPanel({
 					<h2 className={css.title}>{t("Deposit into {tier}", { tier: meta.name })}</h2>
 					<button
 						type="button"
-						className={`${css.linkish} num`}
+						className={`${css.balance} num`}
 						onClick={() => w && setRaw(fmtAmount(w.balance, decimals, d).replace(/[\s,]/g, ""))}
 						disabled={!w || w.balance === 0n}
 					>
@@ -119,17 +121,35 @@ export function SolanaPanel({
 				</header>
 
 				{wallet.address && (
-					<div className={css.funding}>
-						<span className="muted small">{t("Your Solana wallet")}</span>
-						<div className={css.fundingAddr}>
-							<span className={css.fundingText}>{wallet.address}</span>
-							<button type="button" className={css.copyBtn} onClick={() => void copyAddress()}>
-								{copied ? t("Copied") : t("Copy")}
-							</button>
-						</div>
-						<p className={css.note}>
-							{t("Send {asset} (SPL) and a little SOL for fees to this address. The balance updates once the transfer confirms.", { asset })}
-						</p>
+					<div className={hint.wrap}>
+						<button
+							type="button"
+							className={hint.toggle}
+							aria-expanded={showInfo}
+							onClick={() => setShowInfo((v) => !v)}
+						>
+							<span className={hint.mark} aria-hidden="true">
+								?
+							</span>
+							<span className={hint.label}>
+								{showInfo ? t("Hide deposit details") : t("How do I deposit?")}
+							</span>
+						</button>
+						{showInfo && (
+							<div className={css.funding}>
+								<span className="muted small">{t("Your Solana wallet")}</span>
+								<div className={css.fundingAddr}>
+									<span className={css.fundingText}>{wallet.address}</span>
+									<button type="button" className={css.copyBtn} onClick={() => void copyAddress()}>
+										{copied ? t("Copied") : t("Copy")}
+									</button>
+								</div>
+								<p className={css.note}>
+									{t("Send {asset} (SPL) and a little SOL for fees to this address. The balance updates once the transfer confirms.", { asset })}
+								</p>
+								<p className={css.note}>{t("Shares arrive as an SPL token you can transfer")}</p>
+							</div>
+						)}
 					</div>
 				)}
 
@@ -143,7 +163,7 @@ export function SolanaPanel({
 				/>
 
 				<button
-					className={css.btn}
+					className={css.submit}
 					disabled={busy || !!problem || amount === null}
 					onClick={() =>
 						void submit(
@@ -156,7 +176,6 @@ export function SolanaPanel({
 				</button>
 
 				{note && <p className={css.note}>{note}</p>}
-				<p className="muted small">{t("Shares arrive as an SPL token you can transfer")}</p>
 			</section>
 
 			{w && w.positions.length > 0 && (

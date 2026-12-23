@@ -226,4 +226,10 @@
 	.band .name {
 		font-size: 14px;
 	}
+
+	.subtitle,
+	.captionExtra,
+	.capExtra {
+		display: none;
+	}
 }

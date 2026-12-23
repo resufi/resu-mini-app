@@ -14,7 +14,6 @@ import { useProtocol } from "../../hooks/useProtocol.ts";
 import tour from "../TourButton/TourButton.module.css";
 import chip from "../PoolControls/PoolControls.module.css";
 import { Logo } from "../Logo/Logo.tsx";
-import { ThemeToggle } from "../ThemeToggle/ThemeToggle.tsx";
 import { TierCard } from "./TierCard.tsx";
 import { WalletsCard } from "./WalletsCard.tsx";
 import { BridgeActions } from "../Bridge/BridgeActions.tsx";
@@ -32,7 +31,6 @@ import { useTrackerOnMount } from "../../hooks/useTrackerOnMount.ts";
 import { useTrackPageTime } from "../../hooks/useTrackPageTime.ts";
 import { useAnalyticsUser } from "../../hooks/useAnalyticsUser.ts";
 import { t } from "../../i18n/index.ts";
-import { LangSwitch } from "../LangSwitch/LangSwitch.tsx";
 
 const PoolCharts = lazy(() =>
 	import("../Charts/PoolCharts.tsx").then((m) => ({ default: m.PoolCharts })),
@@ -149,8 +147,6 @@ export function AccountPage() {
 					<span className={app.brandName}>Resu</span>
 				</a>
 				<span className={app.actions}>
-					<LangSwitch />
-					<ThemeToggle />
 					<a className={tour.button} href={link("/")} aria-label={t("Back to app")}>
 						<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
 							<path

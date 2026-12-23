@@ -115,8 +115,14 @@
 		display: none;
 	}
 
+	.topbar {
+		flex-wrap: wrap;
+	}
+
 	.actions {
-		gap: var(--s2);
+		gap: 6px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 	}
 
 	.lede br {

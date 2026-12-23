@@ -13,6 +13,8 @@ import { Logo } from "./components/Logo/Logo.tsx";
 import { ChainNotReady } from "./components/ChainNotReady/ChainNotReady.tsx";
 import { NetworkControls } from "./components/NetworkControls/NetworkControls.tsx";
 import { TourButton } from "./components/TourButton/TourButton.tsx";
+import { LangSwitch } from "./components/LangSwitch/LangSwitch.tsx";
+import { ThemeToggle } from "./components/ThemeToggle/ThemeToggle.tsx";
 import { recordPositions } from "./lib/positionHistory.ts";
 import { PoolControls } from "./components/PoolControls/PoolControls.tsx";
 import { SolanaPanel } from "./components/SolanaPanel/SolanaPanel.tsx";
@@ -205,6 +207,8 @@ export default function App() {
 					{network === "testnet" && <span className={css.chip}>testnet</span>}
 				</span>
 				<span className={css.actions}>
+					<LangSwitch />
+					<ThemeToggle />
 					<TourButton />
 					<NetworkControls />
 				</span>

@@ -158,6 +158,10 @@
 }
 
 @media (max-width: 780px) {
+	.wf {
+		gap: var(--s4);
+	}
+
 	.stack {
 		min-height: 0;
 	}
@@ -165,8 +169,13 @@
 	.band {
 		flex: 0 0 auto;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--s3);
-		padding: var(--s4);
+		gap: var(--s2);
+		padding: var(--s3);
+	}
+
+	.order {
+		margin-top: 2px;
+		font-size: 12px;
 	}
 
 	.figures {

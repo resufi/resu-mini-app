@@ -17,6 +17,7 @@ import { initChartPalette } from "./lib/chartPalette.ts";
 import { TWA_RETURN_URL } from "./lib/site.ts";
 import { installTelegramMock } from "./lib/telegramMock.ts";
 import { WalletAuthProvider } from "./providers/WalletAuthProvider.tsx";
+import { BottomNav } from "./components/BottomNav/BottomNav.tsx";
 
 installTelegramMock();
 
@@ -56,6 +57,9 @@ function Root() {
                     <AccountPage />
                 ) : (
                     <DocsPage route={route} />
+                )}
+                {(route.kind === "app" || route.kind === "account") && (
+                    <BottomNav active={route.kind} />
                 )}
             </WalletAuthProvider>
         </TonConnectUIProvider>

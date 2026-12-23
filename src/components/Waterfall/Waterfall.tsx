@@ -168,7 +168,7 @@ export function Waterfall({
 												{view.label}
 											</span>
 											<span className={s.caption}>{t(view.caption)}</span>
-											<Earnings usd={1000} yearlyRate={rateNow} per />
+											<Earnings usd={1000} yearlyRate={rateNow} per dayOnlyOnMobile />
 										</>
 									);
 								})()}

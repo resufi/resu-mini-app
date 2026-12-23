@@ -27,9 +27,7 @@ import type { EvmWallet } from "./hooks/useEvmWallet.ts";
 import type { ProtocolData } from "./hooks/useProtocol.ts";
 import { CHAINS, saveChain, type ChainId } from "./lib/chains.ts";
 import { loadCategory, saveCategory, type CategoryId } from "./lib/categories.ts";
-import { poolsOfCategory, poolsOfChain } from "./lib/pools.ts";
-import { BridgeActions } from "./components/Bridge/BridgeActions.tsx";
-import type { EvmBridgeChain } from "./lib/bridge.ts";
+import { poolsOfCategory } from "./lib/pools.ts";
 import { useWalletAuthContext } from "./providers/WalletAuthProvider.tsx";
 import { CategoryGrid } from "./components/CategoryGrid/CategoryGrid.tsx";
 import { evmChain, EVM_CHAINS, valueDecimals } from "./lib/evm.ts";
@@ -150,17 +148,6 @@ export default function App() {
 		if (inCat[0]) switchPool(inCat[0]);
 	}
 
-	function goToBridgeChain(id: EvmBridgeChain) {
-		const next =
-			poolsOfCategory(category).find((p) => p.chain === id) ?? poolsOfChain(id)[0];
-		if (!next) return;
-		if (next.category !== category) {
-			setCategoryState(next.category);
-			saveCategory(next.category);
-		}
-		switchPool(next);
-	}
-
 	const activeAddress =
 		(chain === "solana"
 			? solana.address
@@ -248,7 +235,6 @@ export default function App() {
 					evm={evm.address ?? null}
 					onTotal={setDeposited}
 				/>
-				<BridgeActions onGoToChain={goToBridgeChain} />
 				<TierBar state={tier} />
 			</div>
 

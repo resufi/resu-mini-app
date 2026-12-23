@@ -528,3 +528,7 @@
 		gap: var(--s3);
 	}
 }
+
+.bridge {
+	max-width: 420px;
+}

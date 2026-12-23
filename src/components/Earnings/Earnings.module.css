@@ -37,6 +37,12 @@
 	color: var(--muted);
 }
 
+@media (max-width: 780px) {
+	.dayOnly .item:not(:first-child) {
+		display: none;
+	}
+}
+
 @media (max-width: 560px) {
 	.items {
 		flex-wrap: wrap;

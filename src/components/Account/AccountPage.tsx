@@ -17,9 +17,11 @@ import { Logo } from "../Logo/Logo.tsx";
 import { ThemeToggle } from "../ThemeToggle/ThemeToggle.tsx";
 import { TierCard } from "./TierCard.tsx";
 import { WalletsCard } from "./WalletsCard.tsx";
+import { BridgeActions } from "../Bridge/BridgeActions.tsx";
+import type { EvmBridgeChain } from "../../lib/bridge.ts";
 import { PointsPanel } from "../PointsPanel/PointsPanel.tsx";
 import { Footer } from "../Footer/Footer.tsx";
-import { link } from "../../lib/route.ts";
+import { link, navigate } from "../../lib/route.ts";
 import app from "../../App.module.css";
 import css from "./Account.module.css";
 
@@ -121,6 +123,11 @@ export function AccountPage() {
 	);
 	const protocolReady = live.every((p) => Array.isArray(tvl[p.id]));
 	const [all, setAll] = useState(true);
+
+	function goToBridgeChain(id: EvmBridgeChain) {
+		const next = POOLS.find((p) => p.deployed && p.chain === id);
+		if (next) navigate(`/${next.id}`);
+	}
 	const tier = useTier(primary, deposited);
 	useAnalyticsUser({ solana, evm, evmNetwork: evm.chainName });
 	useTrackerOnMount(ACCOUNT_OPENED);
@@ -177,6 +184,12 @@ export function AccountPage() {
 
 			<div className={css.grid}>
 				<TierCard state={tier} address={primary} addresses={pointAddresses} />
+
+				<section className={`${css.card} ${css.wide}`} aria-label={t("Deposit and withdraw")}>
+					<div className={css.bridge}>
+						<BridgeActions onGoToChain={goToBridgeChain} />
+					</div>
+				</section>
 
 				<section className={`${css.wide} ${css.poolBar}`} aria-label={t("Pools")}>
 					<div className={css.poolBarHead}>

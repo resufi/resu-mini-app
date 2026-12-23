@@ -94,3 +94,15 @@
 	line-height: 1.45;
 	color: var(--muted);
 }
+
+@media (max-width: 560px) {
+	.divRow {
+		grid-template-columns: auto auto 1fr;
+		row-gap: 2px;
+	}
+
+	.divEarn {
+		grid-column: 1 / -1;
+		justify-items: start;
+	}
+}

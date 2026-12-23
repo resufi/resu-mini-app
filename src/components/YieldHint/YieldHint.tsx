@@ -78,7 +78,7 @@ export function YieldHint({ kind, asset, stock }: Props) {
 							<span className={`${s.divYield} num`}>
 								{(row.yield * 100).toFixed(2)}%
 							</span>
-							<Earnings usd={1000} yearlyRate={row.yield} />
+							<Earnings usd={1000} yearlyRate={row.yield} className={s.divEarn} />
 						</div>
 					))}
 					<p className={s.divNote}>

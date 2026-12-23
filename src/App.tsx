@@ -12,10 +12,8 @@ import { PositionsPanel } from "./components/PositionsPanel/PositionsPanel.tsx";
 import { Logo } from "./components/Logo/Logo.tsx";
 import { ChainNotReady } from "./components/ChainNotReady/ChainNotReady.tsx";
 import { NetworkControls } from "./components/NetworkControls/NetworkControls.tsx";
-import { ThemeToggle } from "./components/ThemeToggle/ThemeToggle.tsx";
 import { TourButton } from "./components/TourButton/TourButton.tsx";
 import { recordPositions } from "./lib/positionHistory.ts";
-import { AccountButton } from "./components/Account/AccountButton.tsx";
 import { PoolControls } from "./components/PoolControls/PoolControls.tsx";
 import { SolanaPanel } from "./components/SolanaPanel/SolanaPanel.tsx";
 import { useTonAccount } from "./hooks/useTonAccount.ts";
@@ -48,7 +46,6 @@ import { useTrackerOnMount } from "./hooks/useTrackerOnMount.ts";
 import { useTrackPageTime } from "./hooks/useTrackPageTime.ts";
 import { useAnalyticsUser } from "./hooks/useAnalyticsUser.ts";
 import { t } from "./i18n/index.ts";
-import { LangSwitch } from "./components/LangSwitch/LangSwitch.tsx";
 
 function connectPrompt(chain: ChainId, network: string): string {
 	if (chain in EVM_CHAINS)
@@ -209,11 +206,6 @@ export default function App() {
 				</span>
 				<span className={css.actions}>
 					<TourButton />
-					<span className={css.desktopOnly}>
-						<LangSwitch />
-						<ThemeToggle />
-					</span>
-					<AccountButton />
 					<NetworkControls />
 				</span>
 			</header>

@@ -63,7 +63,7 @@
 
 @media (max-width: 560px) {
 	.items {
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
 		gap: 10px;
 	}
 

@@ -411,6 +411,26 @@
 	}
 }
 
+.backupBtn {
+	display: block;
+	margin: 10px auto 0;
+	padding: 6px 12px;
+	font: inherit;
+	font-size: 13px;
+	color: var(--muted);
+	background: none;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	cursor: pointer;
+}
+
+.backupBtn:hover,
+.backupBtn:focus-visible {
+	color: var(--fg);
+	border-color: var(--fg);
+	outline: none;
+}
+
 .menuWrap {
 	position: relative;
 	display: inline-flex;

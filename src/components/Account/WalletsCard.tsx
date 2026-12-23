@@ -231,6 +231,11 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 					);
 				})}
 			</ul>
+			{auth.status === "authorized" && (auth.hasKeystore || auth.hasSolanaKeystore) && (
+				<button type="button" className={css.backupBtn} onClick={() => setExportOpen(true)}>
+					{t("Show backup keys")}
+				</button>
+			)}
 			{exportOpen && auth.status === "authorized" && (
 				<EvmKeyModal
 					exportKey={auth.exportKeys}

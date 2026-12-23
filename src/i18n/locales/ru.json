@@ -93,6 +93,7 @@
 	"Disconnect": "Отключить",
 	"Disconnect TON wallet": "Отключить TON-кошелёк",
 	"Disconnect wallet": "Отключить кошелёк",
+	"Disconnecting TON also disconnects the EVM and Solana wallets.": "Отключение TON также отключит кошельки EVM и Solana.",
 	"Dividend income on $1,000": "Дивидендный доход на $1,000",
 	"Dividend yield is the underlying's current annual rate (as of {date}); whether the token passes it through depends on the issuer. Dividends are not paid on top of the coupon - they stay in the pool and count toward the total return.": "Дивидендная доходность — текущая годовая ставка базового актива (на {date}); то, передаёт ли её токен, зависит от эмитента. Дивиденды не выплачиваются сверх купона — они остаются в пуле и входят в общий доход.",
 	"Docs": "Документация",

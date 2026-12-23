@@ -123,7 +123,8 @@
 }
 
 .evm {
-	--tint: var(--mezz);
+	/* Ethereum brand blue, softened toward the site palette. */
+	--tint: color-mix(in srgb, #627eea 78%, var(--brand));
 }
 
 .evm svg {
@@ -181,4 +182,145 @@
 .pill:disabled {
 	opacity: 0.7;
 	cursor: default;
+}
+
+.pairWrap {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	min-width: 0;
+}
+
+.scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 55;
+}
+
+.menu {
+	position: absolute;
+	top: calc(100% + 10px);
+	right: 0;
+	z-index: 56;
+	display: grid;
+	gap: 4px;
+	width: 300px;
+	max-width: calc(100vw - 32px);
+	padding: 10px;
+	background: var(--raise);
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
+	text-align: left;
+}
+
+.menuTitle {
+	padding: 2px 8px 4px;
+	font-size: 10.5px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.menuRow {
+	display: grid;
+	grid-template-columns: 26px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 9px 8px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.menuRow:hover,
+.menuRow:active {
+	background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.menuMark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--fg) 6%, transparent);
+	color: var(--fg);
+}
+
+.row_ton .menuMark {
+	color: #0098ea;
+}
+
+.row_evm .menuMark {
+	color: color-mix(in srgb, #627eea 78%, var(--brand));
+}
+
+.row_sol .menuMark {
+	color: var(--brand);
+}
+
+.menuText {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+
+.menuLabel {
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--fg);
+}
+
+.menuAddr {
+	font-size: 11px;
+	color: var(--muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.menuAction {
+	font-size: 11px;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
+.menuDivider {
+	height: 1px;
+	margin: 4px 0;
+	background: var(--line);
+}
+
+.disconnect {
+	width: 100%;
+	padding: 9px 8px;
+	border: 0;
+	border-radius: 10px;
+	background: color-mix(in srgb, #d9534f 14%, transparent);
+	color: color-mix(in srgb, #d9534f 70%, var(--fg));
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	text-align: center;
+	cursor: pointer;
+}
+
+.disconnect:hover,
+.disconnect:active {
+	background: color-mix(in srgb, #d9534f 22%, transparent);
+}
+
+.menuNote {
+	margin: 4px 4px 2px;
+	font-size: 11px;
+	line-height: 1.4;
+	color: var(--muted);
+	text-align: center;
 }

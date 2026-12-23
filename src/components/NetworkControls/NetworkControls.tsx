@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TonConnectButton } from "@tonconnect/ui-react";
 import { t } from "../../i18n/index.ts";
 import {
@@ -94,7 +94,7 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 	);
 }
 
-type CopyTarget = "evm" | "sol";
+type CopyTarget = "ton" | "evm" | "sol";
 
 function AddressLabel({ address }: { address: string }) {
 	return (
@@ -105,52 +105,123 @@ function AddressLabel({ address }: { address: string }) {
 	);
 }
 
+async function writeClipboard(value: string): Promise<boolean> {
+	try {
+		await navigator.clipboard.writeText(value);
+		return true;
+	} catch {
+		// Clipboard can be blocked inside the Telegram webview.
+		return false;
+	}
+}
+
 function AuthorizedPills({
 	auth,
 }: {
 	auth: Extract<WalletAuthContextValue, { status: "authorized" }>;
 }) {
 	const [copied, setCopied] = useState<CopyTarget | null>(null);
+	const [menu, setMenu] = useState(false);
+	const wrapRef = useRef<HTMLSpanElement>(null);
+
+	useEffect(() => {
+		if (!menu) return;
+		function onKey(e: KeyboardEvent) {
+			if (e.key === "Escape") setMenu(false);
+		}
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [menu]);
 
 	async function copy(target: CopyTarget, value: string) {
-		try {
-			await navigator.clipboard.writeText(value);
-			setCopied(target);
-			window.setTimeout(() => setCopied((c) => (c === target ? null : c)), 1500);
-		} catch {
-			// Clipboard can be blocked inside the Telegram webview.
-		}
+		const ok = await writeClipboard(value);
+		if (!ok) return;
+		setCopied(target);
+		window.setTimeout(() => setCopied((c) => (c === target ? null : c)), 1500);
 	}
 
+	const rows: { key: CopyTarget; label: string; address: string; mark: React.ReactNode }[] = [
+		{ key: "ton", label: "TON", address: auth.tonAddress, mark: <TonMark size={16} /> },
+		{ key: "evm", label: "EVM", address: auth.evmAddress, mark: <EvmMark size={16} /> },
+		{ key: "sol", label: "Solana", address: auth.solanaAddress, mark: <SolanaMark size={16} /> },
+	];
+
 	return (
-		<span className={css.pair} data-tour="wallet">
-			<button
-				type="button"
-				className={`${css.pill} ${css.ton}`}
-				title={t("Disconnect wallet")}
-				onClick={() => void auth.logout()}
-			>
-				<TonMark size={16} />
-				<AddressLabel address={auth.tonAddress} />
-			</button>
-			<button
-				type="button"
-				className={`${css.pill} ${css.evm}`}
-				title={`${t("Copy EVM address")} · ${auth.evmAddress}`}
-				onClick={() => void copy("evm", auth.evmAddress)}
-			>
-				<EvmMark size={16} />
-				{copied === "evm" ? t("Copied") : <AddressLabel address={auth.evmAddress} />}
-			</button>
-			<button
-				type="button"
-				className={`${css.pill} ${css.sol}`}
-				title={`${t("Copy Solana address")} · ${auth.solanaAddress}`}
-				onClick={() => void copy("sol", auth.solanaAddress)}
-			>
-				<SolanaMark size={16} />
-				{copied === "sol" ? t("Copied") : <AddressLabel address={auth.solanaAddress} />}
-			</button>
+		<span className={css.pairWrap} ref={wrapRef}>
+			<span className={css.pair} data-tour="wallet">
+				<button
+					type="button"
+					className={`${css.pill} ${css.ton}`}
+					title={t("Wallets")}
+					aria-haspopup="menu"
+					aria-expanded={menu}
+					onClick={() => setMenu((v) => !v)}
+				>
+					<TonMark size={16} />
+					<AddressLabel address={auth.tonAddress} />
+				</button>
+				<button
+					type="button"
+					className={`${css.pill} ${css.evm}`}
+					title={`${t("Copy EVM address")} · ${auth.evmAddress}`}
+					onClick={() => void copy("evm", auth.evmAddress)}
+				>
+					<EvmMark size={16} />
+					{copied === "evm" ? t("Copied") : <AddressLabel address={auth.evmAddress} />}
+				</button>
+				<button
+					type="button"
+					className={`${css.pill} ${css.sol}`}
+					title={`${t("Copy Solana address")} · ${auth.solanaAddress}`}
+					onClick={() => void copy("sol", auth.solanaAddress)}
+				>
+					<SolanaMark size={16} />
+					{copied === "sol" ? t("Copied") : <AddressLabel address={auth.solanaAddress} />}
+				</button>
+			</span>
+
+			{menu && (
+				<>
+					<div className={css.scrim} onClick={() => setMenu(false)} />
+					<div className={css.menu} role="menu" aria-label={t("Wallets")}>
+						<span className={css.menuTitle}>{t("Wallets")}</span>
+						{rows.map((r) => (
+							<button
+								key={r.key}
+								type="button"
+								role="menuitem"
+								className={`${css.menuRow} ${css[`row_${r.key}`]}`}
+								title={`${t("Copy address")} · ${r.address}`}
+								onClick={() => void copy(r.key, r.address)}
+							>
+								<span className={css.menuMark}>{r.mark}</span>
+								<span className={css.menuText}>
+									<span className={css.menuLabel}>{r.label}</span>
+									<span className={`${css.menuAddr} num`}>{r.address}</span>
+								</span>
+								<span className={css.menuAction}>
+									{copied === r.key ? t("Copied") : t("Copy")}
+								</span>
+							</button>
+						))}
+						<span className={css.menuDivider} />
+						<button
+							type="button"
+							role="menuitem"
+							className={css.disconnect}
+							onClick={() => {
+								setMenu(false);
+								void auth.logout();
+							}}
+						>
+							{t("Disconnect wallet")}
+						</button>
+						<p className={css.menuNote}>
+							{t("Disconnecting TON also disconnects the EVM and Solana wallets.")}
+						</p>
+					</div>
+				</>
+			)}
 		</span>
 	);
 }

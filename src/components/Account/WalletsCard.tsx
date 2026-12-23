@@ -49,6 +49,7 @@ function ChainTile({ chain }: { chain: ChainId }) {
 
 type Props = {
 	ton: string | null;
+	solana: string | null;
 	evm: EvmWallet;
 };
 
@@ -56,8 +57,9 @@ const ORDER: ChainId[] = ["solana", "base", "robinhood", "hyperevm", "arbitrum",
 const LIVE = new Set(POOLS.filter((p) => p.deployed).map((p) => p.chain));
 
 // The mini app is TON-only: the TON wallet is connected through TON Connect and
-// the EVM account is derived from it, so there is no Solana row or connector.
+// the EVM and Solana accounts are derived from it, so Solana is always listed.
 const ROWS = [
+	"solana" as ChainId,
 	...ORDER.filter((c) => c !== "solana" && LIVE.has(c)),
 	...[...LIVE].filter((c) => c !== "solana" && !ORDER.includes(c)),
 ].map((id) => ({
@@ -66,13 +68,13 @@ const ROWS = [
 	pools: POOLS.filter((p) => p.deployed && p.chain === id).map((p) => p.label),
 }));
 
-export function WalletsCard({ ton, evm }: Props) {
+export function WalletsCard({ ton, solana, evm }: Props) {
 	const [tonUI] = useTonConnectUI();
 	const auth = useWalletAuthContext();
 	const [copied, setCopied] = useState<string | null>(null);
 
 	const addressOf = (id: ChainId) =>
-		id === "ton" ? ton : id in EVM_CHAINS ? evm.address : null;
+		id === "ton" ? ton : id === "solana" ? solana : id in EVM_CHAINS ? evm.address : null;
 
 	function connectFor(id: ChainId): ReactNode {
 		const brand = brandOf(id);

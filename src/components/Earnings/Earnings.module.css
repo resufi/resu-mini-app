@@ -37,9 +37,27 @@
 	color: var(--muted);
 }
 
+.inlinePer {
+	display: none;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--muted);
+	white-space: nowrap;
+}
+
 @media (max-width: 780px) {
-	.dayOnly .item:not(:first-child) {
+	.dayOnly .item:not(:first-child),
+	.dayOnly .per {
 		display: none;
+	}
+
+	.dayOnly .inlinePer {
+		display: inline;
+	}
+
+	.dayOnly .items {
+		flex-wrap: nowrap;
+		gap: 5px;
 	}
 }
 

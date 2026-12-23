@@ -168,24 +168,51 @@
 
 	.band {
 		flex: 0 0 auto;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--s2);
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			"name rate"
+			"name caption"
+			"earn earn"
+			"pool pool";
+		align-items: start;
+		gap: 3px var(--s3);
 		padding: var(--s3);
+	}
+
+	.band > span:first-child {
+		grid-area: name;
+		min-width: 0;
+	}
+
+	.figures {
+		display: contents;
+	}
+
+	.rate {
+		grid-area: rate;
+		justify-self: end;
+	}
+
+	.caption {
+		grid-area: caption;
+		justify-self: end;
+		font-size: 10px;
+	}
+
+	.earn {
+		grid-area: earn;
+		justify-self: start;
+		margin-top: 3px;
+	}
+
+	.pool {
+		grid-area: pool;
+		justify-self: start;
 	}
 
 	.order {
 		margin-top: 2px;
 		font-size: 12px;
-	}
-
-	.figures {
-		justify-items: start;
-		text-align: left;
-	}
-
-	.figures > span {
-		justify-items: start;
-		text-align: left;
 	}
 
 	.rate {

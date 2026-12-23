@@ -115,11 +115,19 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 		};
 	}, [menu]);
 
-	async function disconnect(id: ChainId) {
-		if (id === "ton") {
-			await tonUI.disconnect();
-			rememberAddress("ton", null);
-		} else await evm.disconnect();
+	async function disconnect() {
+		if (auth.status === "authorized") {
+			await auth.logout();
+		} else if (tonUI.wallet) {
+			try {
+				await tonUI.disconnect();
+			} catch {
+				// The TON session may already be gone; local state is cleared below.
+			}
+		}
+		rememberAddress("ton", null);
+		rememberAddress("solana", null);
+		rememberAddress("evm", null);
 	}
 
 	const count = ROWS.filter((r) => addressOf(r.id)).length;
@@ -208,7 +216,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 												className={`${css.menuItem} ${css.menuDanger}`}
 												onClick={() => {
 													setMenu(null);
-													void disconnect(r.id);
+													void disconnect();
 												}}
 											>
 												{t("Disconnect")}

@@ -5,6 +5,7 @@ import * as React from "react";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { EvmKeyModal, type WalletBackup } from "../components/Bridge/EvmKeyModal.tsx";
 import type { TypedDataPayload } from "../hooks/useEvmWallet.ts";
+import { rememberAddress } from "../lib/addressMemory.ts";
 import { omnistonApiUrl, TON_USDT, type BridgeTarget } from "../lib/bridge.ts";
 import {
 	createBridgeWalletClient,
@@ -237,7 +238,16 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			accountRef.current = null;
 			solanaKeypairRef.current = null;
 			prevTonRef.current = null;
+			// The EVM and Solana wallets are derived from the TON session, so they
+			// end with it; drop their remembered addresses instead of showing ghosts.
+			rememberAddress("ton", null);
+			rememberAddress("solana", null);
+			rememberAddress("evm", null);
 		}
+		// No TON session means no derived wallets either: never surface their
+		// remembered addresses (e.g. left over from before a reload).
+		rememberAddress("solana", null);
+		rememberAddress("evm", null);
 		dispatch({ type: "ton_disconnected" });
 	}, [tonAddress]);
 
@@ -300,6 +310,9 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	const logout = React.useCallback(async () => {
 		accountRef.current = null;
 		solanaKeypairRef.current = null;
+		rememberAddress("ton", null);
+		rememberAddress("solana", null);
+		rememberAddress("evm", null);
 
 		if (tonConnectUI.wallet) {
 			try {

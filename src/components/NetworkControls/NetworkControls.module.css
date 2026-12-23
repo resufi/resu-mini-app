@@ -109,10 +109,25 @@
 	border-color: #0098ea;
 }
 
-.sol {
-	background: #9945ff;
-	color: #ffffff;
-	border-color: #9945ff;
+/* Embedded wallets: muted tints mixed from the site palette, not brand colors. */
+.sol,
+.evm {
+	--tint: var(--brand);
+	background: color-mix(in srgb, var(--tint) 16%, var(--raise));
+	border-color: color-mix(in srgb, var(--tint) 38%, var(--line));
+	color: var(--fg);
+}
+
+.sol svg {
+	color: var(--tint);
+}
+
+.evm {
+	--tint: var(--mezz);
+}
+
+.evm svg {
+	color: var(--tint);
 }
 
 .pair {
@@ -128,6 +143,10 @@
 	padding: 0 11px;
 }
 
+.pair .short {
+	display: none;
+}
+
 @media (max-width: 560px) {
 	.pair {
 		gap: 4px;
@@ -135,14 +154,22 @@
 
 	.pair .pill {
 		height: 32px;
-		padding: 0 8px;
-		gap: 5px;
-		font-size: 12px;
+		padding: 0 7px;
+		gap: 4px;
+		font-size: 11px;
 	}
 
 	.pair .pill svg {
-		width: 14px;
-		height: 14px;
+		width: 13px;
+		height: 13px;
+	}
+
+	.pair .full {
+		display: none;
+	}
+
+	.pair .short {
+		display: inline;
 	}
 }
 

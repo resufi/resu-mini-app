@@ -8,9 +8,23 @@ import {
 import { TonMark } from "../TonMark/TonMark.tsx";
 import css from "./NetworkControls.module.css";
 
-/** Shorter than shortAddress: two pills have to fit one mobile header row. */
+/** Shorter than shortAddress: three pills have to fit one mobile header row. */
 function tinyAddress(a: string): string {
 	return a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a;
+}
+
+/** Last four characters for narrow screens, where the full form does not fit. */
+function tailAddress(a: string): string {
+	return a.length > 4 ? `…${a.slice(-4)}` : a;
+}
+
+function EvmMark({ size = 16 }: { size?: number }) {
+	return (
+		<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+			<path fill="currentColor" d="M12 2.5 6.2 12.1 12 15.6l5.8-3.5L12 2.5Z" />
+			<path fill="currentColor" opacity="0.62" d="M12 17.1 6.2 13.6 12 21.5l5.8-7.9L12 17.1Z" />
+		</svg>
+	);
 }
 
 function SolanaMark({ size = 16 }: { size?: number }) {
@@ -18,8 +32,8 @@ function SolanaMark({ size = 16 }: { size?: number }) {
 		<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
 			<defs>
 				<linearGradient id="resu-solana-mark" x1="0" y1="24" x2="24" y2="0" gradientUnits="userSpaceOnUse">
-					<stop offset="0" stopColor="#9945FF" />
-					<stop offset="1" stopColor="#14F195" />
+					<stop offset="0" stopColor="#8f78c9" />
+					<stop offset="1" stopColor="#5a9784" />
 				</linearGradient>
 			</defs>
 			<path
@@ -80,18 +94,29 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 	);
 }
 
+type CopyTarget = "evm" | "sol";
+
+function AddressLabel({ address }: { address: string }) {
+	return (
+		<>
+			<span className={css.full}>{tinyAddress(address)}</span>
+			<span className={css.short}>{tailAddress(address)}</span>
+		</>
+	);
+}
+
 function AuthorizedPills({
 	auth,
 }: {
 	auth: Extract<WalletAuthContextValue, { status: "authorized" }>;
 }) {
-	const [copied, setCopied] = useState(false);
+	const [copied, setCopied] = useState<CopyTarget | null>(null);
 
-	async function copySolana() {
+	async function copy(target: CopyTarget, value: string) {
 		try {
-			await navigator.clipboard.writeText(auth.solanaAddress);
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1500);
+			await navigator.clipboard.writeText(value);
+			setCopied(target);
+			window.setTimeout(() => setCopied((c) => (c === target ? null : c)), 1500);
 		} catch {
 			// Clipboard can be blocked inside the Telegram webview.
 		}
@@ -106,16 +131,25 @@ function AuthorizedPills({
 				onClick={() => void auth.logout()}
 			>
 				<TonMark size={16} />
-				{tinyAddress(auth.tonAddress)}
+				<AddressLabel address={auth.tonAddress} />
+			</button>
+			<button
+				type="button"
+				className={`${css.pill} ${css.evm}`}
+				title={`${t("Copy EVM address")} · ${auth.evmAddress}`}
+				onClick={() => void copy("evm", auth.evmAddress)}
+			>
+				<EvmMark size={16} />
+				{copied === "evm" ? t("Copied") : <AddressLabel address={auth.evmAddress} />}
 			</button>
 			<button
 				type="button"
 				className={`${css.pill} ${css.sol}`}
 				title={`${t("Copy Solana address")} · ${auth.solanaAddress}`}
-				onClick={() => void copySolana()}
+				onClick={() => void copy("sol", auth.solanaAddress)}
 			>
 				<SolanaMark size={16} />
-				{copied ? t("Copied") : tinyAddress(auth.solanaAddress)}
+				{copied === "sol" ? t("Copied") : <AddressLabel address={auth.solanaAddress} />}
 			</button>
 		</span>
 	);

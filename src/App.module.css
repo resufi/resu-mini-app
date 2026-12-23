@@ -61,6 +61,8 @@
 }
 
 .tier {
+	display: grid;
+	gap: var(--s3);
 	margin-bottom: var(--s6);
 }
 

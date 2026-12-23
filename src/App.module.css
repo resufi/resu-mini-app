@@ -265,3 +265,43 @@
 		padding: var(--s4);
 	}
 }
+
+.gate {
+	display: grid;
+	gap: var(--s3);
+	padding: var(--s5);
+	background: var(--switch-bg);
+	border: 1px solid var(--line);
+	border-radius: 14px;
+}
+
+.gateTitle {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.gateText {
+	margin: 0;
+	font-size: 13px;
+	color: var(--muted);
+}
+
+.gateBtn {
+	justify-self: start;
+	height: 36px;
+	padding: 0 16px;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	color: white;
+	background: var(--brand);
+	border: 0;
+	border-radius: 999px;
+	cursor: pointer;
+	transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.gateBtn:active {
+	transform: scale(0.97);
+}

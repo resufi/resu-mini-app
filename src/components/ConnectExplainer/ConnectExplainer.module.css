@@ -1,0 +1,101 @@
+.card {
+	display: grid;
+	gap: var(--s3);
+	padding: var(--s5);
+	background: var(--switch-bg);
+	border: 1px solid var(--line);
+	border-radius: 14px;
+}
+
+.title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.lead {
+	margin: 0;
+	font-size: 13px;
+	color: var(--muted);
+}
+
+.tiers {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tier {
+	display: grid;
+	gap: 2px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+
+.tierName {
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.tierText {
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.small,
+.error {
+	margin: 0;
+	font-size: 12px;
+	color: var(--muted);
+}
+
+.error {
+	color: var(--junior, var(--muted));
+}
+
+.connect {
+	justify-self: start;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 160px;
+	height: 36px;
+	padding: 0 16px;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	color: white;
+	background: var(--brand);
+	border: 0;
+	border-radius: 999px;
+	cursor: pointer;
+	transition:
+		opacity 120ms ease,
+		transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.connect:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.connect:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.buttonSlot :global(button) {
+	width: auto;
+	min-width: 160px;
+	height: 36px;
+	font-size: 13px;
+	white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.connect:hover:not(:disabled) {
+		opacity: 0.9;
+	}
+}

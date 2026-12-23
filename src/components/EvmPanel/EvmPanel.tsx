@@ -23,6 +23,16 @@ import {
 import css from "../DepositPanel/DepositPanel.module.css";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
+import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
+import { useBridgeQuote } from "../../hooks/useBridgeQuote.ts";
+import {
+	DEPOSIT_TARGETS,
+	MIN_BRIDGE_UNITS,
+	MIN_BRIDGE_USD,
+	TON_USDT,
+	fetchTonUsdtBalance,
+	formatAssetAmount,
+} from "../../lib/bridge.ts";
 
 type Props = {
 	data: ProtocolData;
@@ -41,12 +51,30 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 	const [raw, setRaw] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
-	const [payWith, setPayWith] = useState<"spy" | "usdg">("spy");
+	const [payWith, setPayWith] = useState<"spy" | "usdg" | "ton">("spy");
 	const [usdgBal, setUsdgBal] = useState<bigint | null>(null);
+	const [tonBal, setTonBal] = useState<bigint | null>(null);
+	const auth = useWalletAuthContext();
+	const tonAddress = auth.status === "authorized" ? auth.tonAddress : null;
 
 	const zapReady = robinhoodZapAvailable(pool.chain);
+	// Paying directly with TON USDT only makes sense when the bridge delivers
+	// the pool's own deposit asset (the vault accepts nothing else).
+	const bridgeTarget =
+		DEPOSIT_TARGETS.find(
+			(tg) =>
+				tg.chain === pool.chain &&
+				!!pool.jettonMaster &&
+				tg.address.toLowerCase() === pool.jettonMaster.toLowerCase(),
+		) ?? null;
+	const bridgeReady = bridgeTarget !== null;
 	const usdgMode = zapReady && payWith === "usdg";
-	const decimals = usdgMode ? USDG_DECIMALS : BigInt(pool.decimals);
+	const tonMode = bridgeReady && payWith === "ton";
+	const decimals = tonMode
+		? BigInt(bridgeTarget.asset.meta.decimals)
+		: usdgMode
+			? USDG_DECIMALS
+			: BigInt(pool.decimals);
 
 	const assetAddr = pool.jettonMaster!;
 	const vaultAddr = pool.vault!;
@@ -68,8 +96,27 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 		refreshUsdg();
 	}, [refreshUsdg]);
 
+	const refreshTon = useCallback(() => {
+		if (!tonMode || !tonAddress) return;
+		fetchTonUsdtBalance(tonAddress)
+			.then((rawBal) => setTonBal(BigInt(rawBal || "0")))
+			.catch(() => setTonBal(null));
+	}, [tonMode, tonAddress]);
+
+	useEffect(() => {
+		setTonBal(null);
+		refreshTon();
+	}, [refreshTon]);
+
+	const { quote, loading: quoteLoading, error: quoteError } = useBridgeQuote({
+		amount: raw,
+		inputAsset: TON_USDT,
+		outputAsset: bridgeTarget ? bridgeTarget.asset : TON_USDT,
+		enabled: tonMode,
+	});
+
 	const needsApproval =
-		!zapReady && amount !== null && w?.allowance !== undefined && w.allowance < amount;
+		!zapReady && !tonMode && amount !== null && w?.allowance !== undefined && w.allowance < amount;
 
 	const problem = !wallet.address
 		? t("Connect a wallet")
@@ -85,7 +132,19 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 							: amount !== null && amount > usdgBal!
 								? t("Exceeds your balance")
 								: null
-				: !w
+				: tonMode
+					? auth.status !== "authorized"
+						? t("Connect a wallet")
+						: tonBal === null
+							? t("Loading balance…")
+							: raw && amount === null
+								? t("Invalid amount")
+								: amount !== null && amount < MIN_BRIDGE_UNITS
+									? t("Minimum amount is ${min}", { min: MIN_BRIDGE_USD })
+									: amount !== null && amount > tonBal
+										? t("Exceeds your balance")
+										: null
+					: !w
 					? t("Loading balance…")
 					: raw && amount === null
 						? t("Invalid amount")
@@ -251,9 +310,46 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 		if (ok) track(amount);
 	}
 
-	const bal = usdgMode ? usdgBal : w?.balance;
+	/** Pay in TON USDT: Omniston swaps it into the pool asset on the EVM chain. */
+	async function payFromTon() {
+		if (!bridgeTarget || !quote || amount === null || auth.status !== "authorized") return;
+		setBusy(true);
+		setNote(null);
+		try {
+			await auth.depositTonToEvm({ quote, target: bridgeTarget });
+			track(amount);
+			setRaw("");
+			setTonBal((b) => (b !== null && b > amount ? b - amount : 0n));
+			setNote(
+				t("You will receive about {amount} {token} on {chain}. It usually arrives within a few minutes.", {
+					amount: formatAssetAmount(quote.outputUnits, bridgeTarget.asset.meta.decimals, 2),
+					token: bridgeTarget.token,
+					chain: bridgeTarget.name,
+				}),
+			);
+			// The bridged asset is the pool asset: deposit it right away when the
+			// vault is already approved, otherwise hand over to approve + deposit.
+			if (w?.allowance !== undefined && w.allowance >= amount) {
+				const hash = await wallet.send(vaultAddr, encode(SIG.deposit, trancheId, amount));
+				setNote(`${t("Bridged and deposited.")} ${hash.slice(0, 10)}…`);
+			} else {
+				setPayWith("spy");
+				setNote(
+					t("Bridged: the asset is now in your EVM wallet. Approve it once, then deposit."),
+				);
+			}
+			setTimeout(onDone, 2500);
+			setTimeout(refreshTon, 2500);
+		} catch (e) {
+			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
+		} finally {
+			setBusy(false);
+		}
+	}
 
-	function switchPay(next: "spy" | "usdg") {
+	const bal = tonMode ? tonBal : usdgMode ? usdgBal : w?.balance;
+
+	function switchPay(next: "spy" | "usdg" | "ton") {
 		setPayWith(next);
 		setRaw("");
 		setNote(null);
@@ -277,7 +373,7 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 				</button>
 			</header>
 
-			{zapReady && (
+			{(zapReady || bridgeReady) && (
 				<div className={css.modes}>
 					<button
 						type="button"
@@ -287,14 +383,26 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 					>
 						{pool.asset}
 					</button>
-					<button
-						type="button"
-						className={payWith === "usdg" ? css.modeOn : css.mode}
-						onClick={() => switchPay("usdg")}
-						disabled={busy}
-					>
-						USDG
-					</button>
+					{zapReady && (
+						<button
+							type="button"
+							className={payWith === "usdg" ? css.modeOn : css.mode}
+							onClick={() => switchPay("usdg")}
+							disabled={busy}
+						>
+							USDG
+						</button>
+					)}
+					{bridgeReady && (
+						<button
+							type="button"
+							className={payWith === "ton" ? css.modeOn : css.mode}
+							onClick={() => switchPay("ton")}
+							disabled={busy}
+						>
+							{t("TON USDT")}
+						</button>
+					)}
 				</div>
 			)}
 
@@ -306,6 +414,41 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 				onChange={(e) => setRaw(e.target.value)}
 				aria-label={t("Deposit amount")}
 			/>
+
+			<div className={css.quickRow}>
+				{[25, 50].map((pct) => (
+					<button
+						key={pct}
+						type="button"
+						className={css.quick}
+						disabled={busy || bal === null || bal === undefined || bal === 0n}
+						onClick={() =>
+							bal !== null &&
+							bal !== undefined &&
+							setRaw(
+								fmtAmount((bal * BigInt(pct)) / 100n, Number(decimals), decimals).replace(
+									/[\s,]/g,
+									"",
+								),
+							)
+						}
+					>
+						{pct}%
+					</button>
+				))}
+				<button
+					type="button"
+					className={css.quick}
+					disabled={busy || bal === null || bal === undefined || bal === 0n}
+					onClick={() =>
+						bal !== null &&
+						bal !== undefined &&
+						setRaw(fmtAmount(bal, Number(decimals), decimals).replace(/[\s,]/g, ""))
+					}
+				>
+					{t("Max")}
+				</button>
+			</div>
 
 			{wrap && w && (
 				<div className={css.wrapRow}>
@@ -344,20 +487,40 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 
 			<button
 				className={css.submit}
-				onClick={() => void (needsApproval ? approve() : deposit())}
-				disabled={busy || !!problem || amount === null}
+				onClick={() => void (tonMode ? payFromTon() : needsApproval ? approve() : deposit())}
+				disabled={
+					busy ||
+					!!problem ||
+					amount === null ||
+					(tonMode && (!quote || quoteLoading || quoteError !== null))
+				}
 			>
 				{busy
 					? t("Sending…")
-					: needsApproval
-						? t("Approve {asset}", { asset: pool.asset })
-						: usdgMode
-							? t("Swap & deposit")
-							: t("Deposit")}
+					: tonMode
+						? quoteLoading
+							? t("Getting a quote…")
+							: t("Bridge & deposit")
+						: needsApproval
+							? t("Approve {asset}", { asset: pool.asset })
+							: usdgMode
+								? t("Swap & deposit")
+								: t("Deposit")}
 			</button>
 
 			{problem && <p className={css.problem}>{problem}</p>}
 			{note && <p className={css.note}>{note}</p>}
+
+			{tonMode && bridgeTarget && quote && (
+				<p className={css.note}>
+					{t("You will receive about {amount} {token} on {chain}. It usually arrives within a few minutes.", {
+						amount: formatAssetAmount(quote.outputUnits, bridgeTarget.asset.meta.decimals, 2),
+						token: bridgeTarget.token,
+						chain: bridgeTarget.name,
+					})}
+				</p>
+			)}
+			{tonMode && quoteError && <p className={css.problem}>{quoteError}</p>}
 
 			{zapReady && (
 				<p className={css.note}>

@@ -70,11 +70,15 @@ export function BridgeModal({
 	useEffect(() => {
 		let cancelled = false;
 		setBalance(null);
-		if (!authorized || !tonAddress || !evmAddress) return;
-		const load =
-			mode === "deposit"
-				? fetchTonUsdtBalance(tonAddress)
-				: fetchEvmTokenBalance(target, evmAddress);
+		if (!authorized || !tonAddress) return;
+		let load: Promise<string>;
+		if (mode === "deposit") {
+			load = fetchTonUsdtBalance(tonAddress);
+		} else if (evmAddress) {
+			load = fetchEvmTokenBalance(target, evmAddress);
+		} else {
+			return;
+		}
 		void load.then(
 			(next) => {
 				if (!cancelled) setBalance(next);
@@ -146,6 +150,14 @@ export function BridgeModal({
 
 	async function submit() {
 		if (!authorized || !quote || !canSubmit) return;
+		if (mode === "deposit" && !evmAddress) {
+			authorized.ensureKeystores();
+			return;
+		}
+		if (mode === "withdraw" && !authorized.unlocked) {
+			authorized.ensureKeystores();
+			return;
+		}
 		setError(null);
 		setPhase("signing");
 		try {
@@ -305,12 +317,22 @@ export function BridgeModal({
 						{mode === "deposit" ? (
 							<div className={css.field}>
 								<span className={css.label}>{t("Your deposit address")}</span>
-								<div className={css.address}>
-									<span className={css.addressText}>{evmAddress}</span>
-									<button type="button" className={css.copy} onClick={() => void copyAddress()}>
-										{copied ? t("Copied") : t("Copy")}
+								{evmAddress ? (
+									<div className={css.address}>
+										<span className={css.addressText}>{evmAddress}</span>
+										<button type="button" className={css.copy} onClick={() => void copyAddress()}>
+											{copied ? t("Copied") : t("Copy")}
+										</button>
+									</div>
+								) : (
+									<button
+										type="button"
+										className={css.submit}
+										onClick={() => authorized?.ensureKeystores()}
+									>
+										{t("Create EVM wallet")}
 									</button>
-								</div>
+								)}
 								<p className={css.hint}>
 									{t("The asset arrives at this address on {chain}. It is your wallet for staking in tranches.", {
 										chain: target.name,

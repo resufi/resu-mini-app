@@ -23,6 +23,7 @@ import { useSolanaWallet } from "./hooks/useSolanaWallet.ts";
 import { useEvmWallet } from "./hooks/useEvmWallet.ts";
 import { EvmPanel } from "./components/EvmPanel/EvmPanel.tsx";
 import { EvmPositions } from "./components/EvmPositions/EvmPositions.tsx";
+import { ConnectExplainer } from "./components/ConnectExplainer/ConnectExplainer.tsx";
 import type { EvmWallet } from "./hooks/useEvmWallet.ts";
 import type { ProtocolData } from "./hooks/useProtocol.ts";
 import { CHAINS, saveChain, type ChainId } from "./lib/chains.ts";
@@ -48,14 +49,6 @@ import { useTrackerOnMount } from "./hooks/useTrackerOnMount.ts";
 import { useTrackPageTime } from "./hooks/useTrackPageTime.ts";
 import { useAnalyticsUser } from "./hooks/useAnalyticsUser.ts";
 import { t } from "./i18n/index.ts";
-
-function connectPrompt(chain: ChainId, network: string): string {
-	if (chain in EVM_CHAINS)
-		return t("Connect an EVM wallet to deposit. Pool state above is live on-chain.");
-	if (chain === "solana")
-		return t("Connect a Solana wallet to deposit. Pool state above is live from {network}.", { network });
-	return t("Pick a tranche, then connect a wallet to deposit.");
-}
 
 const APP_OPENED = { event_type: "App page opened" };
 
@@ -310,24 +303,15 @@ export default function App() {
 											onDone={() => void refresh()}
 										/>
 									) : chain === "solana" ? (
-										!solana.address ? (
-											<p className={css.state}>{connectPrompt(chain, network)}</p>
-										) : live ? (
-											<SolanaPanel
-												data={live}
-												trancheId={selected}
-												asset={pool.asset}
-												decimals={pool.decimals}
-												shareDecimals={shareDecimalsOf(pool)}
-												contracts={pool.solana}
-												wallet={solana}
-												onDone={() => void refresh()}
-											/>
-										) : (
-											<FormSkeleton />
-										)
+										<SolanaActions
+											data={live}
+											selected={selected}
+											pool={pool}
+											solana={solana}
+											onDone={() => void refresh()}
+										/>
 									) : !wallet ? (
-										<p className={css.state}>{connectPrompt(chain, network)}</p>
+										<ConnectExplainer />
 									) : live ? (
 										<>
 											<DepositPanel
@@ -380,7 +364,6 @@ export default function App() {
 }
 
 function EvmActions({
-	chain,
 	data,
 	selected,
 	pool,
@@ -395,32 +378,28 @@ function EvmActions({
 	onDone: () => void;
 }) {
 	const auth = useWalletAuthContext();
+	if (auth.status !== "authorized") return <ConnectExplainer />;
+	if (!auth.evmAddress)
+		return (
+			<KeyCard
+				title={t("Create your EVM wallet")}
+				text={t("Your EVM wallet is created on this device and encrypted with your passphrase. It is only needed to deposit on EVM networks.")}
+				action={t("Create EVM wallet")}
+				onClick={auth.ensureKeystores}
+			/>
+		);
+	if (!auth.unlocked)
+		return (
+			<KeyCard
+				title={t("Unlock your wallet")}
+				text={t("Enter your passphrase to sign the transaction. The key never leaves this device.")}
+				action={t("Unlock wallet")}
+				onClick={auth.ensureKeystores}
+			/>
+		);
 	return (
 		<>
-			{!evm.address ? (
-				auth.status !== "unavailable" ? (
-					<p className={css.state}>
-						{t("Connect your TON wallet to deposit.")}{" "}
-						{auth.status === "unauthorized" ? (
-							<button
-								type="button"
-								className={css.linkish}
-								onClick={() => void auth.openAuthModal()}
-							>
-								{t("Connect")}
-							</button>
-						) : auth.status === "error" ? (
-							<button type="button" className={css.linkish} onClick={() => void auth.retry()}>
-								{t("Retry")}
-							</button>
-						) : (
-							t("Connecting…")
-						)}
-					</p>
-				) : (
-					<p className={css.state}>{connectPrompt(chain, "")}</p>
-				)
-			) : data ? (
+			{data ? (
 				<EvmPanel
 					data={data}
 					trancheId={selected}
@@ -433,6 +412,76 @@ function EvmActions({
 			)}
 			<EvmPositions data={data} pool={pool} wallet={evm} onDone={onDone} />
 		</>
+	);
+}
+
+function SolanaActions({
+	data,
+	selected,
+	pool,
+	solana,
+	onDone,
+}: {
+	data: ProtocolData | null;
+	selected: number;
+	pool: Pool;
+	solana: ReturnType<typeof useSolanaWallet>;
+	onDone: () => void;
+}) {
+	const auth = useWalletAuthContext();
+	if (auth.status !== "authorized") return <ConnectExplainer />;
+	if (!auth.solanaAddress)
+		return (
+			<KeyCard
+				title={t("Create your Solana wallet")}
+				text={t("Your Solana wallet is created on this device and encrypted with your passphrase. It is only needed to deposit on Solana.")}
+				action={t("Create Solana wallet")}
+				onClick={auth.ensureKeystores}
+			/>
+		);
+	if (!auth.unlocked)
+		return (
+			<KeyCard
+				title={t("Unlock your wallet")}
+				text={t("Enter your passphrase to sign the transaction. The key never leaves this device.")}
+				action={t("Unlock wallet")}
+				onClick={auth.ensureKeystores}
+			/>
+		);
+	if (!data || !solana.address) return <FormSkeleton />;
+	return (
+		<SolanaPanel
+			data={data}
+			trancheId={selected}
+			asset={pool.asset}
+			decimals={pool.decimals}
+			shareDecimals={shareDecimalsOf(pool)}
+			contracts={pool.solana}
+			wallet={solana}
+			onDone={onDone}
+		/>
+	);
+}
+
+function KeyCard({
+	title,
+	text,
+	action,
+	onClick,
+}: {
+	title: string;
+	text: string;
+	action: string;
+	onClick: () => void;
+}) {
+	return (
+		<section className={css.gate}>
+			<h2 className={css.gateTitle}>{title}</h2>
+			<p className={css.gateText}>{text}</p>
+			<button type="button" className={css.gateBtn} onClick={onClick}>
+				{action}
+			</button>
+		</section>
 	);
 }
 

@@ -7,9 +7,9 @@ import sc from "../SolanaConnect/SolanaConnect.module.css";
 import css from "./Bridge.module.css";
 import mod from "./EvmKey.module.css";
 
-export type KeyModalMode = "create" | "import" | "unlock" | "backup";
+export type KeyModalMode = "create" | "import" | "unlock" | "backup" | "export";
 
-/** Keys generated during this flow. Only present for wallets created just now. */
+/** Keys generated during this flow, or revealed by the export flow. */
 export type WalletBackup = {
 	evm?: { address: string; privateKey: string };
 	solana?: { address: string; secretKey: string };
@@ -20,29 +20,38 @@ function hasBackupKeys(backup: WalletBackup | null): backup is WalletBackup {
 }
 
 export function EvmKeyModal({
+	exportKey,
 	hasKeystore,
 	onCancel,
 	onConfirmBackup,
 	onCreate,
 	onDisconnectTon,
+	onDone,
 	onImport,
 	onUnlock,
 	tonAddress,
 }: {
+	/** When set, the modal runs in export mode: ask for the passphrase and reveal the stored keys. */
+	exportKey?: (passphrase: string) => Promise<WalletBackup>;
 	hasKeystore: boolean;
 	onCancel: () => void;
-	onConfirmBackup: () => void;
-	onCreate: (passphrase: string) => Promise<WalletBackup | null>;
-	onDisconnectTon: () => Promise<void>;
-	onImport: (
+	onConfirmBackup?: () => void;
+	onCreate?: (passphrase: string) => Promise<WalletBackup | null>;
+	onDisconnectTon?: () => Promise<void>;
+	/** Called from the "Done" button in export mode. */
+	onDone?: () => void;
+	onImport?: (
 		privateKey: string,
 		solanaSecretKey: string,
 		passphrase: string,
 	) => Promise<WalletBackup | null>;
-	onUnlock: (passphrase: string) => Promise<WalletBackup | null>;
+	onUnlock?: (passphrase: string) => Promise<WalletBackup | null>;
 	tonAddress: string;
 }) {
-	const [mode, setMode] = useState<KeyModalMode>(hasKeystore ? "unlock" : "create");
+	const exportFlow = !!exportKey;
+	const [mode, setMode] = useState<KeyModalMode>(
+		exportFlow ? "export" : hasKeystore ? "unlock" : "create",
+	);
 	const [passphrase, setPassphrase] = useState("");
 	const [confirm, setConfirm] = useState("");
 	const [privateKeyInput, setPrivateKeyInput] = useState("");
@@ -53,7 +62,9 @@ export function EvmKeyModal({
 	const [copied, setCopied] = useState<string | null>(null);
 	const [saved, setSaved] = useState(false);
 
-	const locked = mode === "backup";
+	// The first-time backup screen must not be dismissed without confirming;
+	// the export screen is a regular view the user can close at any time.
+	const locked = mode === "backup" && !exportFlow;
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -125,7 +136,26 @@ export function EvmKeyModal({
 		setBusy(true);
 		setError(null);
 		try {
-			const result = await onUnlock(passphrase);
+			const result = await onUnlock?.(passphrase);
+			showBackup(result ?? null);
+		} catch (err) {
+			setError(mapError(err));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function handleExport(e: FormEvent) {
+		e.preventDefault();
+		if (busy || !exportKey) return;
+		if (!passphrase) {
+			setError(t("Enter your passphrase"));
+			return;
+		}
+		setBusy(true);
+		setError(null);
+		try {
+			const result = await exportKey(passphrase);
 			showBackup(result);
 		} catch (err) {
 			setError(mapError(err));
@@ -145,8 +175,8 @@ export function EvmKeyModal({
 		setBusy(true);
 		setError(null);
 		try {
-			const result = await onCreate(passphrase);
-			showBackup(result);
+			const result = await onCreate?.(passphrase);
+			showBackup(result ?? null);
 		} catch (err) {
 			setError(mapError(err));
 		} finally {
@@ -169,8 +199,8 @@ export function EvmKeyModal({
 		setBusy(true);
 		setError(null);
 		try {
-			const result = await onImport(privateKeyInput, solanaKeyInput, passphrase);
-			showBackup(result);
+			const result = await onImport?.(privateKeyInput, solanaKeyInput, passphrase);
+			showBackup(result ?? null);
 		} catch (err) {
 			setError(mapError(err));
 		} finally {
@@ -189,11 +219,15 @@ export function EvmKeyModal({
 	}
 
 	const title =
-		mode === "unlock"
-			? t("Unlock wallets")
-			: mode === "backup"
-				? t("Back up your private keys")
-				: t("Resu wallets");
+		mode === "export"
+			? t("Show backup keys")
+			: mode === "unlock"
+				? t("Unlock wallets")
+				: mode === "backup"
+					? exportFlow
+						? t("Your private keys")
+						: t("Back up your private keys")
+					: t("Resu wallets");
 
 	const backupCount = backup ? (backup.evm ? 1 : 0) + (backup.solana ? 1 : 0) : 0;
 
@@ -234,12 +268,56 @@ export function EvmKeyModal({
 							{t("Your EVM and Solana wallets are stored only on this device, encrypted with your passphrase. They are never sent to any server.")}
 						</p>
 					)}
-					{mode === "backup" && (
+					{mode === "export" && (
+						<p className={sc.hint}>
+							{t("Enter your passphrase to see the private keys of the wallets stored on this device for {address}.", {
+								address: shortAddress(tonAddress),
+							})}
+						</p>
+					)}
+					{mode === "backup" && !exportFlow && (
 						<p className={sc.hint}>
 							{t("This is the only time the private keys are shown. Save them in a safe place — they are the only way to recover your wallets on another device.")}
 						</p>
 					)}
+					{mode === "backup" && exportFlow && (
+						<p className={sc.hint}>
+							{t("Import the EVM key into MetaMask and the Solana key into Phantom to use these wallets on another device.")}
+						</p>
+					)}
 				</div>
+
+				{mode === "export" && (
+					<form className={css.body} onSubmit={(e) => void handleExport(e)}>
+						<div className={css.field}>
+							<span className={css.label}>{t("Passphrase")}</span>
+							<input
+								className={css.textInput}
+								type="password"
+								value={passphrase}
+								onChange={(e) => {
+									setPassphrase(e.target.value);
+									setError(null);
+								}}
+								autoComplete="current-password"
+								autoFocus
+								disabled={busy}
+							/>
+						</div>
+						{error && <p className={css.error}>{error}</p>}
+						<button type="submit" className={css.submit} disabled={busy}>
+							{busy ? t("Unlocking…") : t("Show keys")}
+						</button>
+						<button
+							type="button"
+							className={`${css.submit} ${css.submitGhost}`}
+							disabled={busy}
+							onClick={onCancel}
+						>
+							{t("Cancel")}
+						</button>
+					</form>
+				)}
 
 				{mode === "unlock" && (
 					<form className={css.body} onSubmit={(e) => void handleUnlock(e)}>
@@ -266,7 +344,7 @@ export function EvmKeyModal({
 							type="button"
 							className={`${css.submit} ${css.submitGhost}`}
 							disabled={busy}
-							onClick={() => void onDisconnectTon()}
+							onClick={() => void onDisconnectTon?.()}
 						>
 							{t("Disconnect TON wallet")}
 						</button>
@@ -295,8 +373,12 @@ export function EvmKeyModal({
 						</div>
 						<ul className={mod.warn}>
 							<li>{t("Your private keys are generated on your device and never leave it.")}</li>
-							<li>{t("Resu cannot recover your wallets if you lose your passphrase or private keys.")}</li>
-							<li>{t("Back up your private keys right after creation. Anyone who has them can take your funds.")}</li>
+							<li>
+								<strong>
+									{t("There is no password reset. If you lose your passphrase or clear your browser data, your wallets and funds are gone forever.")}
+								</strong>
+							</li>
+							<li>{t("Right after creation you will see your private keys once. Write them down or store them in a password manager — anyone who has them can take your funds.")}</li>
 						</ul>
 						<form className={css.body} onSubmit={(e) => void handleCreate(e)}>
 							<div className={css.field}>
@@ -495,27 +577,40 @@ export function EvmKeyModal({
 						)}
 						<ul className={mod.warn}>
 							<li>{t("Never share your secret keys. Anyone who has them can take your funds.")}</li>
+							{exportFlow && (
+								<li>
+									{t("Without these keys or your passphrase, the wallets cannot be restored if this device is lost or browser data is cleared.")}
+								</li>
+							)}
 						</ul>
-						<label className={mod.check}>
-							<input
-								type="checkbox"
-								checked={saved}
-								onChange={(e) => setSaved(e.target.checked)}
-							/>
-							<span>
-								{backupCount > 1
-									? t("I saved my private keys in a safe place")
-									: t("I saved my secret key in a safe place")}
-							</span>
-						</label>
-						<button
-							type="button"
-							className={css.submit}
-							disabled={!saved}
-							onClick={onConfirmBackup}
-						>
-							{t("Continue")}
-						</button>
+						{exportFlow ? (
+							<button type="button" className={css.submit} onClick={() => (onDone ?? onCancel)()}>
+								{t("Done")}
+							</button>
+						) : (
+							<>
+								<label className={mod.check}>
+									<input
+										type="checkbox"
+										checked={saved}
+										onChange={(e) => setSaved(e.target.checked)}
+									/>
+									<span>
+										{backupCount > 1
+											? t("I saved my private keys in a safe place")
+											: t("I saved my secret key in a safe place")}
+									</span>
+								</label>
+								<button
+									type="button"
+									className={css.submit}
+									disabled={!saved}
+									onClick={() => onConfirmBackup?.()}
+								>
+									{t("Continue")}
+								</button>
+							</>
+						)}
 					</div>
 				)}
 			</div>

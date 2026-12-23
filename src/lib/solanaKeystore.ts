@@ -326,3 +326,12 @@ export async function unlockSolanaKeystore(
 	}
 	return { keypair, address: keypair.publicKey.toBase58() };
 }
+
+/** Reveal the stored secret key (base58, 64 bytes, Phantom-compatible) for backup. */
+export async function exportSolanaKey(
+	tonAddress: string,
+	passphrase: string,
+): Promise<{ address: string; secretKey: string }> {
+	const { keypair, address } = await unlockSolanaKeystore(tonAddress, passphrase);
+	return { address, secretKey: encodeBase58(Uint8Array.from(keypair.secretKey)) };
+}

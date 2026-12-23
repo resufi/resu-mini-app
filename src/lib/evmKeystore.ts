@@ -232,11 +232,10 @@ export async function importKeystore(
 	return { account, address: account.address };
 }
 
-/** Decrypt the stored keystore for this TON address. Throws "wrong-passphrase" on bad input. */
-export async function unlockKeystore(
+async function decryptKeystore(
 	tonAddress: string,
 	passphrase: string,
-): Promise<UnlockedWallet> {
+): Promise<{ account: PrivateKeyAccount; address: string; privateKey: Hex }> {
 	const keystore = readKeystore(tonAddress);
 	if (!keystore) {
 		throw new KeystoreError("no-keystore", "No wallet is stored for this TON address.");
@@ -272,7 +271,25 @@ export async function unlockKeystore(
 	if (account.address.toLowerCase() !== keystore.evmAddress.toLowerCase()) {
 		throw new KeystoreError("corrupted", "The stored wallet is corrupted.");
 	}
-	return { account, address: account.address };
+	return { account, address: account.address, privateKey };
+}
+
+/** Decrypt the stored keystore for this TON address. Throws "wrong-passphrase" on bad input. */
+export async function unlockKeystore(
+	tonAddress: string,
+	passphrase: string,
+): Promise<UnlockedWallet> {
+	const { account, address } = await decryptKeystore(tonAddress, passphrase);
+	return { account, address };
+}
+
+/** Reveal the stored private key for backup. Throws "wrong-passphrase" on bad input. */
+export async function exportEvmKey(
+	tonAddress: string,
+	passphrase: string,
+): Promise<{ address: string; privateKey: Hex }> {
+	const { address, privateKey } = await decryptKeystore(tonAddress, passphrase);
+	return { address, privateKey };
 }
 
 function normalizePrivateKey(input: string): Hex {

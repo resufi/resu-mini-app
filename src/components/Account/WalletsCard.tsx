@@ -11,6 +11,7 @@ import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import css from "./Account.module.css";
 import { t } from "../../i18n/index.ts";
 import { TonMark } from "../TonMark/TonMark.tsx";
+import { EvmKeyModal } from "../Bridge/EvmKeyModal.tsx";
 
 const TON_BRAND = { bg: "#0098ea", fg: "#ffffff" };
 const SOLANA_BRAND = { bg: "#14151a", fg: "#ffffff" };
@@ -81,6 +82,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 		const open = () => {
 			if (auth.status === "unauthorized") void auth.openAuthModal();
 			else if (auth.status === "error") void auth.retry();
+			else if (auth.status === "authorized") auth.ensureKeystores();
 		};
 		return (
 			<button
@@ -90,12 +92,13 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 				onClick={open}
 			>
 				{id === "ton" && <TonMark size={13} />}
-				{t("Connect Wallet")}
+				{auth.status === "authorized" ? t("Create wallet") : t("Connect Wallet")}
 			</button>
 		);
 	}
 
 	const [menu, setMenu] = useState<ChainId | null>(null);
+	const [exportOpen, setExportOpen] = useState(false);
 
 	useEffect(() => {
 		if (!menu) return;
@@ -186,6 +189,19 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 											>
 												{t("Copy address")}
 											</button>
+											{r.id !== "ton" && auth.status === "authorized" && (
+												<button
+													type="button"
+													role="menuitem"
+													className={css.menuItem}
+													onClick={() => {
+														setMenu(null);
+														setExportOpen(true);
+													}}
+												>
+													{t("Show backup keys")}
+												</button>
+											)}
 											<button
 												type="button"
 												role="menuitem"
@@ -207,6 +223,15 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 					);
 				})}
 			</ul>
+			{exportOpen && auth.status === "authorized" && (
+				<EvmKeyModal
+					exportKey={auth.exportKeys}
+					hasKeystore={auth.hasKeystore}
+					tonAddress={auth.tonAddress}
+					onCancel={() => setExportOpen(false)}
+					onDone={() => setExportOpen(false)}
+				/>
+			)}
 		</section>
 	);
 }

@@ -140,7 +140,7 @@ function AuthorizedPills({
 		window.setTimeout(() => setCopied((c) => (c === target ? null : c)), 1500);
 	}
 
-	const rows: { key: CopyTarget; label: string; address: string; mark: React.ReactNode }[] = [
+	const rows: { key: CopyTarget; label: string; address: string | null; mark: React.ReactNode }[] = [
 		{ key: "ton", label: "TON", address: auth.tonAddress, mark: <TonMark size={16} /> },
 		{ key: "evm", label: "EVM", address: auth.evmAddress, mark: <EvmMark size={16} /> },
 		{ key: "sol", label: "Solana", address: auth.solanaAddress, mark: <SolanaMark size={16} /> },
@@ -163,20 +163,36 @@ function AuthorizedPills({
 				<button
 					type="button"
 					className={`${css.pill} ${css.evm}`}
-					title={`${t("Copy EVM address")} · ${auth.evmAddress}`}
-					onClick={() => void copy("evm", auth.evmAddress)}
+					title={auth.evmAddress ? `${t("Copy EVM address")} · ${auth.evmAddress}` : t("Create wallet")}
+					onClick={() => (auth.evmAddress ? void copy("evm", auth.evmAddress) : auth.ensureKeystores())}
 				>
 					<EvmMark size={16} />
-					{copied === "evm" ? t("Copied") : <AddressLabel address={auth.evmAddress} />}
+					{copied === "evm" ? (
+						t("Copied")
+					) : auth.evmAddress ? (
+						<AddressLabel address={auth.evmAddress} />
+					) : (
+						t("Create")
+					)}
 				</button>
 				<button
 					type="button"
 					className={`${css.pill} ${css.sol}`}
-					title={`${t("Copy Solana address")} · ${auth.solanaAddress}`}
-					onClick={() => void copy("sol", auth.solanaAddress)}
+					title={
+						auth.solanaAddress ? `${t("Copy Solana address")} · ${auth.solanaAddress}` : t("Create wallet")
+					}
+					onClick={() =>
+						auth.solanaAddress ? void copy("sol", auth.solanaAddress) : auth.ensureKeystores()
+					}
 				>
 					<SolanaMark size={16} />
-					{copied === "sol" ? t("Copied") : <AddressLabel address={auth.solanaAddress} />}
+					{copied === "sol" ? (
+						t("Copied")
+					) : auth.solanaAddress ? (
+						<AddressLabel address={auth.solanaAddress} />
+					) : (
+						t("Create")
+					)}
 				</button>
 			</span>
 
@@ -191,16 +207,22 @@ function AuthorizedPills({
 								type="button"
 								role="menuitem"
 								className={`${css.menuRow} ${css[`row_${r.key}`]}`}
-								title={`${t("Copy address")} · ${r.address}`}
-								onClick={() => void copy(r.key, r.address)}
+								title={r.address ? `${t("Copy address")} · ${r.address}` : t("Create wallet")}
+								onClick={() =>
+									r.address ? void copy(r.key, r.address) : auth.ensureKeystores()
+								}
 							>
 								<span className={css.menuMark}>{r.mark}</span>
 								<span className={css.menuText}>
 									<span className={css.menuLabel}>{r.label}</span>
-									<span className={`${css.menuAddr} num`}>{r.address}</span>
+									{r.address && <span className={`${css.menuAddr} num`}>{r.address}</span>}
 								</span>
 								<span className={css.menuAction}>
-									{copied === r.key ? t("Copied") : t("Copy")}
+									{r.address
+										? copied === r.key
+											? t("Copied")
+											: t("Copy")
+										: t("Create")}
 								</span>
 							</button>
 						))}

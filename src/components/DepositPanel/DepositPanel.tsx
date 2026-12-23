@@ -107,6 +107,38 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 				aria-label={t("Deposit amount")}
 			/>
 
+			<div className={css.quickRow}>
+				{[25, 50].map((pct) => (
+					<button
+						key={pct}
+						type="button"
+						className={css.quick}
+						disabled={busy || !w || w.balance === 0n}
+						onClick={() =>
+							w &&
+							setRaw(
+								fmtAmount((w.balance * BigInt(pct)) / 100n, pool.decimals, decimals).replace(
+									/[\s,]/g,
+									"",
+								),
+							)
+						}
+					>
+						{pct}%
+					</button>
+				))}
+				<button
+					type="button"
+					className={css.quick}
+					disabled={busy || !w || w.balance === 0n}
+					onClick={() =>
+						w && setRaw(fmtAmount(w.balance, pool.decimals, decimals).replace(/[\s,]/g, ""))
+					}
+				>
+					{t("Max")}
+				</button>
+			</div>
+
 			<button
 				className={css.submit}
 				onClick={send}

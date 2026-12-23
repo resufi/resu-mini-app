@@ -162,6 +162,36 @@ export function SolanaPanel({
 					aria-label={t("Deposit amount")}
 				/>
 
+				<div className={css.quickRow}>
+					{[25, 50].map((pct) => (
+						<button
+							key={pct}
+							type="button"
+							className={css.quick}
+							disabled={busy || !w || w.balance === 0n}
+							onClick={() =>
+								w &&
+								setRaw(
+									fmtAmount((w.balance * BigInt(pct)) / 100n, decimals, d).replace(
+										/[\s,]/g,
+										"",
+									),
+								)
+							}
+						>
+							{pct}%
+						</button>
+					))}
+					<button
+						type="button"
+						className={css.quick}
+						disabled={busy || !w || w.balance === 0n}
+						onClick={() => w && setRaw(fmtAmount(w.balance, decimals, d).replace(/[\s,]/g, ""))}
+					>
+						{t("Max")}
+					</button>
+				</div>
+
 				<button
 					className={css.submit}
 					disabled={busy || !!problem || amount === null}

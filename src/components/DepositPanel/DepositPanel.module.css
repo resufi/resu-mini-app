@@ -53,6 +53,38 @@
 	color: var(--line);
 }
 
+.quickRow {
+	display: flex;
+	gap: var(--s2);
+}
+
+.quick {
+	flex: 1;
+	padding: 3px var(--s3);
+	font: inherit;
+	font-size: 12px;
+	color: var(--muted);
+	background: none;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	cursor: pointer;
+	transition:
+		color 120ms ease,
+		border-color 120ms ease;
+}
+
+.quick:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.quick:hover:not(:disabled) {
+		color: var(--fg);
+		border-color: var(--fg);
+	}
+}
+
 .submit {
 	width: 100%;
 	padding: var(--s3) var(--s4);

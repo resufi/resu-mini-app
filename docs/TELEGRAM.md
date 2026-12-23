@@ -1,105 +1,109 @@
 # Telegram Mini App
 
-Как этот проект живёт внутри Telegram и что нужно настроить, чтобы он там работал.
+How this project lives inside Telegram and what needs to be set up for it to work there.
 
-## Что уже сделано в коде
+## What is already done in the code
 
-**Скрипт Telegram.** В `index.html` подключён `telegram.org/js/telegram-web-app.js`.
-Его нельзя положить в бандл: Telegram отдаёт свою версию под клиент, и подменять
-её нечем. Скрипт грузится синхронно до приложения, иначе `window.Telegram.WebApp`
-не существует в момент первого рендера.
+**Telegram script.** `index.html` includes `telegram.org/js/telegram-web-app.js`.
+It can't be bundled: Telegram serves its own version for the client, and there's
+nothing to replace it with. The script loads synchronously before the app —
+otherwise `window.Telegram.WebApp` doesn't exist at the moment of the first
+render.
 
-**Инициализация.** `src/hooks/useTelegram.ts` на старте вызывает `ready()` и
-`expand()`, запрещает свайп-закрытие (`disableVerticalSwipes`, Bot API 7.7) и
-красит шапку, фон и нижнюю панель в наш `--bg`. Без этого у человека с тёмной
-темой Telegram вокруг светлой страницы остаётся чёрная рамка.
+**Initialization.** `src/hooks/useTelegram.ts` calls `ready()` and `expand()` on
+startup, disables swipe-to-close (`disableVerticalSwipes`, Bot API 7.7), and
+paints the header, background and bottom bar with our `--bg`. Without this, a
+person with Telegram's dark theme sees a black frame around the light page.
 
-**Размеры.** Telegram не даёт странице настоящих `100vh`: клавиатура и шапка
-меняют высоту на лету. Хук пишет в корень `--tg-viewport`, `--tg-viewport-stable`
-и четыре `--tg-safe-*`, обновляя их по событиям `viewportChanged`,
-`safeAreaChanged` и `contentSafeAreaChanged`. Заставка тянется на
-`--tg-viewport`, отступы страницы прибавляют safe-area. В браузере переменные
-имеют запасные значения (`100dvh`, нули), поэтому код одинаков везде.
+**Sizes.** Telegram doesn't give the page a real `100vh`: the keyboard and header
+change the height on the fly. The hook writes `--tg-viewport`,
+`--tg-viewport-stable` and four `--tg-safe-*` variables to the root, updating
+them on `viewportChanged`, `safeAreaChanged` and `contentSafeAreaChanged`
+events. The splash screen stretches to `--tg-viewport`, and page padding adds
+the safe-area. In the browser the variables have fallback values (`100dvh`,
+zeros), so the code is the same everywhere.
 
-**Возврат из кошелька.** `VITE_TWA_RETURN_URL` уходит в
-`actionsConfiguration.twaReturnUrl` у TonConnect. Без него человек после
-подтверждения транзакции остаётся в кошельке и не понимает, сработало ли.
+**Return from the wallet.** `VITE_TWA_RETURN_URL` goes into TonConnect's
+`actionsConfiguration.twaReturnUrl`. Without it, after confirming a transaction
+the user stays in the wallet and can't tell whether it worked.
 
-**Хаптика.** Отклик на переключении сети и на исходе транзакции — успех и
-отказ различаются на ощупь.
+**Haptics.** Feedback on network switch and transaction outcome — success and
+rejection feel different.
 
-## Что настроить снаружи
+## What to set up externally
 
-1. **Бот и мини-апп в @BotFather**
-   - `/newbot` — если бота ещё нет;
-   - `/newapp` — выбрать бота, задать имя, короткое имя (оно станет частью
-     адреса), картинку и **URL опубликованного приложения**;
-   - адрес мини-аппа получится вида `https://t.me/<bot>/<app>`.
+1. **Bot and mini app in @BotFather**
+   - `/newbot` — if you don't have a bot yet;
+   - `/newapp` — pick the bot, set a name, a short name (it becomes part of the
+     address), a picture and the **URL of the published app**;
+   - the mini app address will look like `https://t.me/<bot>/<app>`.
 
-2. **Переменные сборки**
+2. **Build variables**
    - `VITE_TWA_RETURN_URL=https://t.me/<bot>/<app>`
-   - `VITE_SITE_URL` — публичный адрес сборки, если он нужен в ссылках.
+   - `VITE_SITE_URL` — the public address of the build, if links need it.
 
-   Локально — в `.env`, в CI — в секретах репозитория (см. `.github/workflows/pages.yml`).
+   Locally — in `.env`, in CI — in repository secrets (see `.github/workflows/pages.yml`).
 
-3. **Манифест TonConnect** должен лежать по публичному https и содержать тот же
-   `url`, что и адрес приложения. Сейчас он вынесен в отдельный репозиторий и
-   задаётся `VITE_TONCONNECT_MANIFEST_URL`; проверяется `npm run check-manifest`.
+3. **The TonConnect manifest** must be served over public https and contain the
+   same `url` as the app address. It currently lives in a separate repository and
+   is set via `VITE_TONCONNECT_MANIFEST_URL`; checked by `npm run check-manifest`.
 
-## Посмотреть телеграмный вид локально
+## Viewing the Telegram look locally
 
-Без бота и туннеля: `?tg=1` подсовывает приложению поддельный
-`window.Telegram.WebApp`, и включается вся телеграмная ветка кода — safe-area,
-высота вьюпорта от Telegram, хаптика в консоли.
+Without a bot or a tunnel: `?tg=1` feeds the app a fake
+`window.Telegram.WebApp`, and the whole Telegram code branch turns on —
+safe-area, viewport height from Telegram, haptics in the console.
 
 ```
 npm run dev
 ```
 
-- `http://localhost:5173/?tg=1` или `?tg=ios` — отступы как на iPhone: 47px
-  сверху под чёлку, 34px снизу под полосу жестов, плюс 46px шапки Telegram;
-- `?tg=android` — 24px сверху, снизу ничего;
-- `?tg=desktop` — нулевые отступы;
-- без параметра — обычная браузерная версия.
+- `http://localhost:5173/?tg=1` or `?tg=ios` — iPhone-like insets: 47px at the
+  top for the notch, 34px at the bottom for the gesture bar, plus 46px for
+  Telegram's header;
+- `?tg=android` — 24px at the top, nothing at the bottom;
+- `?tg=desktop` — zero insets;
+- no parameter — the regular browser version.
 
-Мок живёт в `src/lib/telegramMock.ts` и обёрнут в `import.meta.env.DEV`,
-поэтому в продакшен-сборку не попадает: проверяется тем, что строки
-`tg mock` нет в `dist`.
+The mock lives in `src/lib/telegramMock.ts` and is wrapped in `import.meta.env.DEV`,
+so it doesn't get into the production build: verified by the absence of the
+string `tg mock` in `dist`.
 
-Чего мок не покажет: настоящих жестов закрытия, поведения клавиатуры
-телефона, вибрации и возврата из кошелька. Это только внешний вид и раскладка
-— для остального нужен туннель.
+What the mock can't show: real closing gestures, phone keyboard behaviour,
+vibration and returning from the wallet. It's only the look and layout —
+everything else needs a tunnel.
 
-## Локальный туннель
+## Local tunnel
 
-Telegram открывает мини-апп со своего устройства, поэтому `localhost` ему не
-виден — нужен публичный https:
+Telegram opens the mini app from its own device, so it can't see `localhost` —
+you need public https:
 
 ```
 npx cloudflared tunnel --url http://localhost:5173
 ```
 
-Vite 6 проверяет заголовок `Host` и по умолчанию пускает только `localhost`,
-отвечая «Blocked request. This host is not allowed». Домены популярных
-туннелей разрешены в `vite.config.ts` (`server.allowedHosts`); для другого
-сервиса добавь его домен туда же.
+Vite 6 checks the `Host` header and by default only allows `localhost`,
+replying "Blocked request. This host is not allowed". Domains of popular tunnels
+are allowed in `vite.config.ts` (`server.allowedHosts`); for another service,
+add its domain there too.
 
-Если порт 5173 занят другим проектом, Vite молча возьмёт 5174 — и туннель
-надо направлять на тот порт, который он напечатал, иначе снаружи окажется
-чужое приложение.
+If port 5173 is taken by another project, Vite silently picks 5174 — and the
+tunnel must point to the port it printed, otherwise a different app shows up
+outside.
 
-## Проверка
+## Checking
 
-`npm run dev` открывается и в браузере — Telegram-часть выключается сама, когда
+`npm run dev` opens in a browser too — the Telegram part turns itself off when
 `platform === "unknown"`.
 
-Внутри Telegram проверить стоит: раскрытие на весь экран, отсутствие закрытия
-свайпом вниз, цвет шапки, поведение при открытой клавиатуре в поле суммы и
-возврат из кошелька после подписи.
+Inside Telegram it's worth checking: full-screen expansion, no swipe-down close,
+header colour, keyboard behaviour in the amount field, and returning from the
+wallet after signing.
 
-## Чего здесь нет
+## What's missing here
 
-`initData` не проверяется: проверять подпись должен сервер по секрету бота, а
-бэкенда у проекта нет. Пока приложение ничего не знает о личности пользователя
-и ничего ему не персонализирует, этого и не требуется — но как только появится
-сервер, подпись `initData` обязательна к проверке на нём.
+`initData` is not verified: verifying the signature is the server's job using
+the bot secret, and the project has no backend. While the app knows nothing
+about the user's identity and personalizes nothing for them, it isn't needed —
+but as soon as a server appears, `initData` signature verification becomes
+mandatory there.

@@ -1,180 +1,185 @@
 # Resu — Telegram Mini App
 
-Интерфейс протокола: стейкинг с выбором места в очереди на убыток.
-Работает и как мини-апп внутри Telegram, и как обычная страница в браузере —
-см. [docs/TELEGRAM.md](docs/TELEGRAM.md).
+The protocol interface: staking where you pick your place in the loss queue.
+It works both as a mini app inside Telegram and as a regular page in the browser —
+see [docs/TELEGRAM.md](docs/TELEGRAM.md).
 
-## Запуск
+## Running
 
 ```
 npm install
 npm run dev        # http://localhost:5173
 ```
 
-Сеть выбирается через `VITE_NETWORK` в `.env` (`testnet` по умолчанию) — так
-боевые адреса не покажутся случайно при локальной разработке.
+The network is selected via `VITE_NETWORK` in `.env` (`testnet` by default) — so
+mainnet addresses don't show up by accident during local development.
 
-Пока в `src/deployments/<network>.json` нет адресов, интерфейс показывает
-инструкцию по деплою и **не притворяется работающим** на выдуманных данных.
+While `src/deployments/<network>.json` has no addresses, the interface shows the
+deployment instructions and **does not pretend to work** on made-up data.
 
-## Проверки
+## Checks
 
 ```
-npm run verify-deploy  # сверить развёрнутое с задуманным
-npm run check      # всё сразу
+npm run verify-deploy  # compare what's deployed with what's intended
+npm run check      # everything at once
 npm run typecheck  # tsc
-npm run selftest   # чистая логика, в Node
-npm run smoke      # запуск приложения в браузероподобной среде
+npm run selftest   # pure logic, in Node
+npm run smoke      # launch the app in a browser-like environment
 npm run build
 ```
 
-`selftest.ts` проверяет, что сообщение, которое собирает интерфейс, побитово
-совпадает с тем, что принимают контракты. Ошибка в одном бите Either-флага
-или в порядке полей означает потерянный депозит, и молча — транзакция пройдёт
-успешно, а долей не будет.
+`selftest.ts` verifies that the message the interface builds is bit-for-bit
+identical to what the contracts accept. A mistake in a single bit of the Either
+flag or in the field order means a lost deposit — and it fails silently: the
+transaction succeeds, but there are no shares.
 
-`smoke.mjs` собирает приложение в один IIFE и запускает его в jsdom, где
-**намеренно нет нодовских глобалей**. Это отдельная проверка, потому что
-selftest гоняется в Node, где `Buffer` есть, — и однажды пропустил падение
-приложения в браузере на первом же импорте `@ton/core`.
+`smoke.mjs` bundles the app into a single IIFE and runs it in jsdom, where
+**Node globals are deliberately absent**. This is a separate check because
+selftest runs in Node, where `Buffer` exists — and we once missed the app
+crashing in the browser on the very first `@ton/core` import.
 
-Тест проверяем на негативном контроле: если убрать `import './polyfills'`
-из `main.tsx`, он падает с тем самым `Buffer is not defined`.
+We verify the test with a negative control: if you remove `import './polyfills'`
+from `main.tsx`, it fails with that very `Buffer is not defined`.
 
-## Публикация на GitHub Pages
+## Publishing to GitHub Pages
 
-Сборка и публикация настроены в `.github/workflows/pages.yml` — при пуше
-в `main` прогоняются те же проверки, что и локально, и только потом деплой.
+Build and publish are configured in `.github/workflows/pages.yml` — on a push
+to `main`, the same checks as locally are run, and only then the deploy.
 
-Разово в настройках репозитория: **Settings → Pages → Source: GitHub Actions**.
+One-time repository setting: **Settings → Pages → Source: GitHub Actions**.
 
-Две вещи, которые ломаются на Pages, если о них не знать:
+Two things that break on Pages if you don't know about them:
 
-**Путь.** Pages раздаёт сайт по адресу `/<репозиторий>/`, а не из корня
-домена. Без `base` все ссылки на скрипты ведут в корень, и страница
-открывается пустой. Значение подставляет workflow из имени репозитория,
-в коде оно не зашито.
+**The path.** Pages serves the site at `/<repository>/`, not from the domain
+root. Without `base`, all script links point to the root and the page opens
+blank. The workflow supplies the value from the repository name; it isn't
+hardcoded in the source.
 
-**Манифест TonConnect.** Ссылка на него строится от `BASE_URL`, а не от
-корня сайта — иначе кошелёк получит 404 и ответит «invalid manifest».
-После публикации приведите `url` в `public/tonconnect-manifest.json`
-к реальному адресу вида `https://<аккаунт>.github.io/<репозиторий>/`,
-иначе кошельки будут ругаться на несовпадение.
+**The TonConnect manifest.** Its link is built from `BASE_URL`, not from the
+site root — otherwise the wallet gets a 404 and replies "invalid manifest".
+After publishing, set `url` in `public/tonconnect-manifest.json` to the real
+address like `https://<account>.github.io/<repository>/`, otherwise the wallets
+will complain about a mismatch.
 
-**Секреты репозитория.** Все `VITE_*` переменные должны быть в
-Settings → Secrets → Actions и перечислены в workflow. Пропущенная не ломает
-сборку — приложение молча уходит в запасное поведение, и замечается это уже
-на живом сайте. Ровно так мы потеряли манифест TonConnect.
+**Repository secrets.** All `VITE_*` variables must be in
+Settings → Secrets → Actions and listed in the workflow. A missing one doesn't
+break the build — the app silently falls back to default behaviour, and you
+only notice it on the live site. That's exactly how we lost the TonConnect
+manifest.
 
-Поэтому `npm run check-env` сверяет три списка: что читает код, что передаёт
-workflow, что описано в `.env.example`. Он же запускается в CI до публикации.
+That's why `npm run check-env` compares three lists: what the code reads, what
+the workflow passes, what `.env.example` documents. It also runs in CI before
+publishing.
 
-**Про ключ toncenter.** `VITE_TONCENTER_API_KEY` берётся из секрета
-репозитория, но в статической сборке любая `VITE_*` переменная **попадает
-в публичный бандл** и видна каждому. Это ключ от лимита запросов, а не от
-денег, но исчерпать его может кто угодно. Для публичного сайта правильнее
-свой прокси или узел, а секрет в репозитории — временное решение.
+**About the toncenter key.** `VITE_TONCENTER_API_KEY` comes from a repository
+secret, but in a static build any `VITE_*` variable **ends up in the public
+bundle** and is visible to everyone. It's a rate-limit key, not a money key,
+but anyone can exhaust it. For a public site, a dedicated proxy or node is the
+right answer; keeping the secret in the repository is a temporary solution.
 
-## Подключение кошелька: манифест обязан быть публичным
+## Wallet connection: the manifest must be public
 
-Кошелёк **скачивает** манифест сам, со своего устройства. Поэтому
-`http://localhost:5173/tonconnect-manifest.json` не годится: кошелёк его не
-видит и отвечает «invalid manifest» — даже если файл прекрасно открывается
-в браузере разработчика.
+The wallet **downloads** the manifest itself, from its own device. So
+`http://localhost:5173/tonconnect-manifest.json` won't do: the wallet can't see
+it and replies "invalid manifest" — even if the file opens fine in the
+developer's browser.
 
-Для локальной разработки положите `public/tonconnect-manifest.json` на любой
-публичный https и укажите ссылку в `.env`:
+For local development, put `public/tonconnect-manifest.json` on any public https
+and set the link in `.env`:
 
 ```
 VITE_TONCONNECT_MANIFEST_URL=https://raw.githubusercontent.com/<...>/manifest.json
 ```
 
-Так сделано в syde: манифест лежит отдельным файлом в публичном репозитории.
-Подойдёт и туннель (`cloudflared tunnel --url http://localhost:5173`), и gist.
+This is how syde does it: the manifest lives as a separate file in a public
+repository. A tunnel (`cloudflared tunnel --url http://localhost:5173`) or a
+gist will also work.
 
-В продакшене переменную можно не задавать — там origin уже публичный, и
-сработает путь по умолчанию.
+In production you can omit the variable — the origin is already public there,
+and the default path will be used.
 
-## RPC и лимиты запросов
+## RPC and rate limits
 
-Используется **фиксированный toncenter**, а не балансировщик `ton-access`.
-Причина не теоретическая: ton-access раскидывает запросы по узлам, среди
-которых попадаются отставшие, и на них свежеразвёрнутого контракта просто
-нет — интерфейс показывал `exit_code: -13` на полностью живом протоколе.
+We use a **fixed toncenter**, not the `ton-access` balancer. The reason isn't
+theoretical: ton-access spreads requests across nodes, some of which lag behind
+— and a freshly deployed contract simply doesn't exist on them, so the interface
+showed `exit_code: -13` on a completely live protocol.
 
-Запросы идут **по очереди**, а не залпом. Замеры на toncenter без ключа:
+Requests go **one at a time**, not in a burst. Measurements on toncenter without
+a key:
 
-| Режим | Результат |
+| Mode | Result |
 |---|---|
-| залпом (5 чтений разом) | 3 отказа `429` |
-| очередь по 350 мс | 2 отказа |
-| очередь по 1100 мс | без отказов, 5.2 с |
+| burst (5 reads at once) | 3 `429` rejections |
+| queue at 350 ms | 2 rejections |
+| queue at 1100 ms | no rejections, 5.2 s |
 
-Ключ toncenter (`VITE_TONCENTER_API_KEY`, бесплатно у `@tonapibot`) снимает
-лимит, и пауза падает до 120 мс. **Без ключа интерфейс заметно медленный:**
-полный проход с подключённым кошельком занимает около 28 секунд против
-примерно 2 с ключом.
+A toncenter key (`VITE_TONCENTER_API_KEY`, free from `@tonapibot`) lifts the
+limit, and the pause drops to 120 ms. **Without a key the interface is notably
+slow:** a full pass with a connected wallet takes about 28 seconds versus about
+2 s with a key.
 
-Что сделано, чтобы это было терпимо:
+What we did to make this tolerable:
 
-- **Повтор на 429** с растущей паузой. Без него одно отклонение роняло всё
-  обновление, и на экране оставались прежние числа — в том числе нулевой
-  баланс, снятый до подключения кошелька. Отличить это от «у вас правда ноль»
-  было невозможно.
-- **Кеш выведенных адресов.** Адрес позиции и адрес кошелька жетона
-  вычисляются из адресов и не меняются никогда — перечитывать их каждый раз
-  значило четыре лишних запроса. После первой загрузки 9 запросов вместо 13.
-- **Двухэтапная загрузка.** Пул показывается сразу (около 6 секунд), данные
-  кошелька подгружаются следом. Пока баланс не прочитан, интерфейс показывает
-  `…`, а не ноль.
-- **Пауза отсчитывается от окончания** прошлого обновления, а не по
-  расписанию: иначе обновления накладывались бы друг на друга.
+- **Retry on 429** with a growing delay. Without it, a single rejection took down
+  the whole refresh, leaving the previous numbers on screen — including a zero
+  balance read before the wallet was connected. There was no way to tell that
+  from "you really have zero".
+- **Cache of derived addresses.** The position address and the jetton wallet
+  address are computed from addresses and never change — re-reading them every
+  time meant four extra requests. After the first load: 9 requests instead of 13.
+- **Two-stage loading.** The pool is shown right away (about 6 seconds), wallet
+  data loads after. Until the balance is read, the interface shows `…`, not zero.
+- **The pause is counted from the end** of the previous refresh, not on a
+  schedule: otherwise refreshes would overlap.
 
-Ёмкость (`lossHeadroom`) считается **на клиенте** из уже прочитанных данных,
-а не отдельным запросом. Это не только экономит вызов: отдельное чтение могло
-прийтись на момент между двумя изменениями, и ёмкость на экране не сходилась
-бы с показанными траншами.
+Capacity (`lossHeadroom`) is computed **on the client** from data already read,
+not by a separate request. That doesn't just save a call: a separate read could
+land between two changes, and the capacity on screen wouldn't match the tranches
+shown.
 
-## Нодовские глобали
+## Node globals
 
-`@ton/core` и `@ton/ton` обращаются к глобальному `Buffer` напрямую. Полифилл
-живёт в `src/polyfills.ts` и импортируется **первым** в `main.tsx`.
+`@ton/core` and `@ton/ton` access the global `Buffer` directly. The polyfill
+lives in `src/polyfills.ts` and is imported **first** in `main.tsx`.
 
-Именно модулем в исходниках, а не плагином сборки: плагин подставляет полифилл
-только при `vite build`, а в dev-режиме граф остаётся без него — сборка
-проходит, а `npm run dev` падает. Модуль попадает в граф одинаково в обоих
-режимах, поэтому и дымовой тест накрывает оба.
+As a module in the source, not a build plugin: a plugin injects the polyfill
+only during `vite build`, while in dev mode the graph stays without it — the
+build passes, but `npm run dev` crashes. The module enters the graph the same
+way in both modes, so the smoke test covers both.
 
-## Как это связано с контрактами
+## How this connects to the contracts
 
-| Что делает интерфейс | Куда шлёт | Что читает |
+| What the interface does | Where it sends | What it reads |
 |---|---|---|
-| Депозит | свой jetton wallet → vault | `trancheState`, `vaultState` |
-| Заявка на выход | контракт позиции | `positionData` |
-| Забрать | контракт позиции | `positionAddress` |
-| Показ ёмкости | — | `lossHeadroomNow` |
+| Deposit | own jetton wallet → vault | `trancheState`, `vaultState` |
+| Withdrawal request | position contract | `positionData` |
+| Claim | position contract | `positionAddress` |
+| Capacity display | — | `lossHeadroomNow` |
 
-**`forwardTonAmount` обязателен.** Без него кошелёк жетона не пришлёт vault'у
-уведомление, жетоны лягут на его баланс, а долей не будет. Это свойство TEP-74,
-не наша ошибка, — поэтому ноль здесь недопустим ни при каких условиях.
+**`forwardTonAmount` is required.** Without it, the jetton wallet won't send the
+vault a notification, the jettons will sit on its balance, and there will be no
+shares. This is a TEP-74 property, not our bug — so zero is not acceptable here
+under any circumstances.
 
-## Что показывается и почему
+## What is shown and why
 
-Ставка транша выражена **относительно базовой доходности**, а не абсолютным
-APY. Стейкинг-жетон растёт независимо от протокола, и обещать конкретный
-процент означало бы врать: senior видит «−2% к базовой», junior — «остаток».
+The tranche rate is expressed **relative to the base yield**, not as an absolute
+APY. The staking jetton grows regardless of the protocol, and promising a
+specific percentage would be lying: senior sees "−2% vs base", junior sees "the
+rest".
 
-Водопад потерь рисуется **в реальных пропорциях капитала**. Если junior тонкий,
-это должно быть видно, потому что тогда защита senior слабее.
+The loss waterfall is drawn **in real capital proportions**. If junior is thin,
+that should be visible, because then senior's protection is weaker.
 
-## Файлы
+## Files
 
 ```
-src/lib/config.ts     адреса и метаданные траншей
-src/lib/units.ts      знаки после запятой
-src/lib/format.ts     суммы, проценты, сроки
-src/lib/chain.ts      чтение get-методов
-src/lib/payloads.ts   сборка сообщений
-src/hooks/useProtocol.ts   загрузка и обновление состояния
-src/components/       карточки, водопад, депозит, позиции
+src/lib/config.ts     tranche addresses and metadata
+src/lib/units.ts      decimal places
+src/lib/format.ts     amounts, percentages, periods
+src/lib/chain.ts      reading get-methods
+src/lib/payloads.ts   building messages
+src/hooks/useProtocol.ts   loading and refreshing state
+src/components/       cards, waterfall, deposit, positions
 ```

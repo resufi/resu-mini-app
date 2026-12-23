@@ -73,14 +73,55 @@ function Root() {
 
 const crossmintApiKey = env("VITE_CROSSMINT_API_KEY") ?? "";
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode>
-        <CrossmintProvider apiKey={crossmintApiKey}>
-            <CrossmintAuthProvider loginMethods={["email"]}>
-                <CrossmintWalletProvider>
-                    <Root />
-                </CrossmintWalletProvider>
-            </CrossmintAuthProvider>
-        </CrossmintProvider>
-    </React.StrictMode>,
-);
+// Without an API key CrossmintProvider throws during render; with no boundary
+// that unmounts the whole tree and leaves a blank page. Surface it instead.
+class ErrorBoundary extends React.Component<
+    { children: React.ReactNode },
+    { error: Error | null }
+> {
+    state = { error: null as Error | null };
+
+    static getDerivedStateFromError(error: Error) {
+        return { error };
+    }
+
+    render() {
+        if (this.state.error) {
+            return (
+                <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111" }}>
+                    <h2>Something went wrong / Что-то пошло не так</h2>
+                    <p style={{ wordBreak: "break-word" }}>{this.state.error.message}</p>
+                </div>
+            );
+        }
+        return this.props.children;
+    }
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root')!);
+
+if (!crossmintApiKey) {
+    root.render(
+        <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111" }}>
+            <h2>Wallet service is not configured / Кошелёк не настроен</h2>
+            <p>
+                VITE_CROSSMINT_API_KEY is missing in the build environment. /
+                Переменная VITE_CROSSMINT_API_KEY не задана в окружении сборки.
+            </p>
+        </div>,
+    );
+} else {
+    root.render(
+        <React.StrictMode>
+            <ErrorBoundary>
+                <CrossmintProvider apiKey={crossmintApiKey}>
+                    <CrossmintAuthProvider loginMethods={["email"]}>
+                        <CrossmintWalletProvider>
+                            <Root />
+                        </CrossmintWalletProvider>
+                    </CrossmintAuthProvider>
+                </CrossmintProvider>
+            </ErrorBoundary>
+        </React.StrictMode>,
+    );
+}

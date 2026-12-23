@@ -17,6 +17,15 @@
 	box-shadow: 0 8px 32px color-mix(in srgb, var(--brand) 18%, transparent);
 }
 
+/* On phones the globe sits near the left edge once the header wraps, so
+   right-anchoring pushes the menu off-screen; open it to the right instead. */
+@media (max-width: 560px) {
+	.menu {
+		left: 0;
+		right: auto;
+	}
+}
+
 .item {
 	display: flex;
 	align-items: center;

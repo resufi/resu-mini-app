@@ -38,6 +38,8 @@ jobs:
 
       - name: Build
         env:
+          # crossmint.html pulls the Crossmint SDK into the bundle; the default heap OOMs.
+          NODE_OPTIONS: --max-old-space-size=8192
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_NETWORK: ${{ secrets.VITE_NETWORK || 'mainnet' }}
           VITE_TONCONNECT_MANIFEST_URL: ${{ secrets.VITE_TONCONNECT_MANIFEST_URL }}

@@ -18,12 +18,35 @@ import {
 	type EvmBridgeChain,
 } from "../../lib/bridge.ts";
 import { t } from "../../i18n/index.ts";
+import { findPool } from "../../lib/pools.ts";
+import { fetchAssetBalance } from "../../lib/solana.ts";
 import sc from "./BridgeShell.module.css";
 import css from "./Bridge.module.css";
 
 export type BridgeMode = "deposit" | "withdraw";
 
 type Phase = "idle" | "signing" | "submitting" | "done";
+
+/** The deposit dialog covers both destination chains: EVM through Omniston and
+ * Solana by a direct SPL transfer to the embedded wallet. EVM is always first. */
+type DepositChain = "evm" | "solana";
+
+function EvmIcon() {
+	return (
+		<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+			<path d="M12 2.8 18.6 12 12 15.6 5.4 12 12 2.8Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+			<path d="M5.6 13.4 12 17l6.4-3.6L12 21.4 5.6 13.4Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+		</svg>
+	);
+}
+
+function SolanaIcon() {
+	return (
+		<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+			<path d="M7.2 6.4h11.2l-2.4 2.4H4.8l2.4-2.4Zm-.6 4.4h11.2l2.4 2.4H6.6l-2.4-2.4Zm2.4 5.4h11.2l-2.4 2.4H6.6l2.4-2.4Z" fill="currentColor" />
+		</svg>
+	);
+}
 
 const TON_ADDRESS_RE = /^(?:[A-Za-z0-9+/_-]{48}|-?\d+:[0-9a-fA-F]{64})$/;
 
@@ -55,8 +78,13 @@ export function BridgeModal({
 	const [balanceTick, setBalanceTick] = useState(0);
 	const [phase, setPhase] = useState<Phase>("idle");
 	const [error, setError] = useState<string | null>(null);
-	const [copied, setCopied] = useState(false);
+	const [copied, setCopied] = useState<"evm" | "solana" | null>(null);
 	const [doneUnits, setDoneUnits] = useState<string | null>(null);
+	const [depositChain, setDepositChain] = useState<DepositChain>("evm");
+	const [solanaBalance, setSolanaBalance] = useState<string | null>(null);
+
+	const solanaPool = findPool("solana-p0");
+	const solanaAddress = authorized?.solanaAddress ?? null;
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -110,6 +138,7 @@ export function BridgeModal({
 	const quoteEnabled =
 		authorized !== null &&
 		phase !== "done" &&
+		(mode !== "deposit" || depositChain === "evm") &&
 		amount.trim() !== "" &&
 		amountError === null &&
 		(mode === "deposit" || recipientError === null);
@@ -137,12 +166,29 @@ export function BridgeModal({
 		setError(null);
 	}
 
-	async function copyAddress() {
-		if (!evmAddress) return;
+	useEffect(() => {
+		let cancelled = false;
+		setSolanaBalance(null);
+		if (mode !== "deposit" || depositChain !== "solana" || !solanaAddress || !solanaPool?.solana) return;
+		void fetchAssetBalance(solanaAddress, solanaPool.solana).then(
+			(next) => {
+				if (!cancelled) setSolanaBalance(next);
+			},
+			() => {
+				if (!cancelled) setSolanaBalance(null);
+			},
+		);
+		return () => {
+			cancelled = true;
+		};
+	}, [mode, depositChain, solanaAddress, solanaPool]);
+
+	async function copyText(text: string | null, key: "evm" | "solana") {
+		if (!text) return;
 		try {
-			await navigator.clipboard.writeText(evmAddress);
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1500);
+			await navigator.clipboard.writeText(text);
+			setCopied(key);
+			window.setTimeout(() => setCopied(null), 1500);
 		} catch {
 			// Clipboard can be blocked inside the Telegram webview: the address stays visible.
 		}
@@ -190,6 +236,22 @@ export function BridgeModal({
 	const balanceText =
 		balance === null ? "…" : `${formatAssetAmount(balance, decimals, 2)} ${inputAsset.meta.symbol}`;
 
+	const chainChips = (
+		<div className={css.chains} role="group" aria-label={t("Chain")}>
+			{targets.map((x) => (
+				<button
+					key={x.chain}
+					type="button"
+					className={x.chain === target.chain ? `${css.chain} ${css.chainOn}` : css.chain}
+					onClick={() => switchTarget(x.chain)}
+					disabled={busy || targets.length === 1}
+				>
+					{x.name} · {x.token}
+				</button>
+			))}
+		</div>
+	);
+
 	const body = (
 		<div
 			className={sc.backdrop}
@@ -215,7 +277,9 @@ export function BridgeModal({
 					<h2 className={sc.title}>{mode === "deposit" ? t("Deposit") : t("Withdraw")}</h2>
 					<p className={sc.hint}>
 						{mode === "deposit"
-							? t("Deposit USDT on TON and receive it on your EVM wallet.")
+							? depositChain === "solana"
+								? t("Send USDC on Solana to your Solana wallet.")
+								: t("Deposit USDT on TON and receive it on your EVM wallet.")
 							: t("Move funds from your EVM wallet back to TON.")}
 					</p>
 				</div>
@@ -281,50 +345,18 @@ export function BridgeModal({
 					</div>
 				) : (
 					<div className={css.body}>
-						<div className={css.field}>
-							<span className={css.label}>{t("Payment method")}</span>
-							<span className={css.value}>
-								{mode === "deposit"
-									? t("USDT on TON from your TON wallet")
-									: t("{token} on {chain} from your EVM wallet", {
-											token: inputAsset.meta.symbol,
-											chain: target.name,
-										})}
-							</span>
-						</div>
-
-						<div className={css.field}>
-							<span className={css.label}>{t("Token")}</span>
-							<span className={css.value}>
-								{inputAsset.meta.symbol} ({inputAsset.meta.display_name})
-							</span>
-						</div>
-
-						<div className={css.field}>
-							<span className={css.label}>{t("Chain")}</span>
-							<div className={css.chains}>
-								{targets.map((x) => (
-									<button
-										key={x.chain}
-										type="button"
-										className={x.chain === target.chain ? `${css.chain} ${css.chainOn}` : css.chain}
-										onClick={() => switchTarget(x.chain)}
-										disabled={busy || targets.length === 1}
-									>
-										{x.name} · {x.token}
-									</button>
-								))}
-							</div>
-						</div>
-
-						{mode === "deposit" ? (
+						{mode === "deposit" && depositChain === "solana" ? (
 							<div className={css.field}>
-								<span className={css.label}>{t("Your EVM wallet")}</span>
-								{evmAddress ? (
+								<span className={css.label}>{t("Your Solana wallet")}</span>
+								{solanaAddress ? (
 									<div className={css.address}>
-										<span className={css.addressText}>{evmAddress}</span>
-										<button type="button" className={css.copy} onClick={() => void copyAddress()}>
-											{copied ? t("Copied") : t("Copy")}
+										<span className={css.addressText}>{solanaAddress}</span>
+										<button
+											type="button"
+											className={css.copy}
+											onClick={() => void copyText(solanaAddress, "solana")}
+										>
+											{copied === "solana" ? t("Copied") : t("Copy")}
 										</button>
 									</div>
 								) : (
@@ -333,33 +365,100 @@ export function BridgeModal({
 										className={css.submit}
 										onClick={() => authorized?.ensureKeystores()}
 									>
-										{t("Create EVM wallet")}
+										{t("Create Solana wallet")}
 									</button>
 								)}
 								<p className={css.hint}>
-									{t("USDT is swapped into {token} on {chain} through Omniston and arrives at this wallet, which you use for staking. Confirm the transfer in your TON wallet — nothing needs to be sent to this address manually.", {
-										token: target.token,
-										chain: target.name,
-									})}
+									{t("Send USDC (SPL) and a little SOL for fees to this address, then deposit into a tranche on the Solana pool.")}
 								</p>
+								<div className={css.balanceRow}>
+									<span className="num">
+										{t("Balance on Solana")}:{" "}
+										{solanaBalance === null
+											? "…"
+											: `${formatAssetAmount(solanaBalance, solanaPool?.decimals ?? 6, 2)} USDC`}
+									</span>
+								</div>
 							</div>
 						) : (
-							<div className={css.field}>
-								<span className={css.label}>{t("Recipient address")}</span>
-								<input
-									className={css.textInput}
-									value={recipientValue}
-									onChange={(e) => setRecipient(e.target.value)}
-									placeholder={t("TON wallet address")}
-									spellCheck={false}
-									autoComplete="off"
-									disabled={busy}
-								/>
-								{recipientValue.trim() && recipientError && (
-									<p className={css.error}>{recipientError}</p>
+							<>
+								{mode === "withdraw" && (
+									<>
+										<div className={css.field}>
+											<span className={css.label}>{t("Payment method")}</span>
+											<span className={css.value}>
+												{t("{token} on {chain} from your EVM wallet", {
+													token: inputAsset.meta.symbol,
+													chain: target.name,
+												})}
+											</span>
+										</div>
+
+										<div className={css.field}>
+											<span className={css.label}>{t("Token")}</span>
+											<span className={css.value}>
+												{inputAsset.meta.symbol} ({inputAsset.meta.display_name})
+											</span>
+										</div>
+									</>
 								)}
-							</div>
-						)}
+
+								{mode === "deposit" ? (
+									chainChips
+								) : (
+									<div className={css.field}>
+										<span className={css.label}>{t("Chain")}</span>
+										{chainChips}
+									</div>
+								)}
+
+								{mode === "deposit" ? (
+									<div className={css.field}>
+										<span className={css.label}>{t("Your EVM wallet")}</span>
+										{evmAddress ? (
+											<div className={css.address}>
+												<span className={css.addressText}>{evmAddress}</span>
+												<button
+													type="button"
+													className={css.copy}
+													onClick={() => void copyText(evmAddress, "evm")}
+												>
+													{copied === "evm" ? t("Copied") : t("Copy")}
+												</button>
+											</div>
+										) : (
+											<button
+												type="button"
+												className={css.submit}
+												onClick={() => authorized?.ensureKeystores()}
+											>
+												{t("Create EVM wallet")}
+											</button>
+										)}
+										<p className={css.hint}>
+											{t("Swapped to {token} on {chain} via Omniston. Confirm the transfer in your TON wallet.", {
+												token: target.token,
+												chain: target.name,
+											})}
+										</p>
+									</div>
+								) : (
+									<div className={css.field}>
+										<span className={css.label}>{t("Recipient address")}</span>
+										<input
+											className={css.textInput}
+											value={recipientValue}
+											onChange={(e) => setRecipient(e.target.value)}
+											placeholder={t("TON wallet address")}
+											spellCheck={false}
+											autoComplete="off"
+											disabled={busy}
+										/>
+										{recipientValue.trim() && recipientError && (
+											<p className={css.error}>{recipientError}</p>
+										)}
+									</div>
+								)}
 
 						<div className={css.field}>
 							<span className={css.label}>{mode === "deposit" ? t("Amount to deposit") : t("Amount")}</span>
@@ -428,20 +527,16 @@ export function BridgeModal({
 							</div>
 						)}
 
-						<ul className={css.warnings}>
-							{mode === "deposit" ? (
-								<>
-									<li>{t("Minimum deposit is ${min}", { min: MIN_BRIDGE_USD })}</li>
-									<li>{t("The quote is requested live from Omniston for this amount.")}</li>
-									<li>{t("Deposits are processed by a third-party provider and usually arrive within a few minutes.")}</li>
-								</>
+						{mode === "deposit" ? (
+								<p className={css.hint}>
+									{t("Min ${min} · arrives within a few minutes", { min: MIN_BRIDGE_USD })}
+								</p>
 							) : (
-								<>
+								<ul className={css.warnings}>
 									<li>{t("Minimum withdrawal is ${min}", { min: MIN_BRIDGE_USD })}</li>
 									<li>{t("Withdrawals are processed by a third-party provider and may take a few minutes.")}</li>
-								</>
+								</ul>
 							)}
-						</ul>
 
 						{error && <p className={css.error}>{error}</p>}
 
@@ -461,8 +556,33 @@ export function BridgeModal({
 										? t("Deposit")
 										: t("Withdraw")}
 						</button>
-					</div>
-				)}
+								</>
+						)}
+
+						{mode === "deposit" && (
+								<nav className={css.tabs} aria-label={t("Chain")}>
+									<button
+										type="button"
+										className={depositChain === "evm" ? `${css.tab} ${css.tabOn}` : css.tab}
+										onClick={() => setDepositChain("evm")}
+										aria-pressed={depositChain === "evm"}
+									>
+										<EvmIcon />
+										<span>EVM</span>
+									</button>
+									<button
+										type="button"
+										className={depositChain === "solana" ? `${css.tab} ${css.tabOn}` : css.tab}
+										onClick={() => setDepositChain("solana")}
+										aria-pressed={depositChain === "solana"}
+									>
+										<SolanaIcon />
+										<span>Solana</span>
+									</button>
+								</nav>
+							)}
+						</div>
+					)}
 			</div>
 		</div>
 	);

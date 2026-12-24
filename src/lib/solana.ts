@@ -371,6 +371,14 @@ function parseTicket(
     return { pendingShares, unlockAt };
 }
 
+/** Pool-asset balance of a Solana owner wallet, read from its associated token account. */
+export async function fetchAssetBalance(owner: string, contracts: SolanaContracts): Promise<string> {
+	const { PublicKey } = await import("@solana/web3.js");
+	const { assetAccount } = await import("./solanaTx");
+	const ata = assetAccount(new PublicKey(owner), contracts);
+	return (await readTokenBalance(ata.toBase58())).toString();
+}
+
 export async function readTokenBalance(address: string): Promise<bigint> {
 	try {
 		const res = await rpc<{ value: { amount: string } }>(

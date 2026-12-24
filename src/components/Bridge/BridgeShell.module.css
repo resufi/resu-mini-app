@@ -22,7 +22,7 @@
 	position: relative;
 	width: 100%;
 	max-width: 420px;
-	padding: 28px 24px 20px;
+	padding: 22px 20px 16px;
 	background: var(--bg);
 	color: var(--fg);
 	border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
@@ -45,8 +45,8 @@
 .head {
 	display: grid;
 	justify-items: center;
-	gap: 6px;
-	margin-bottom: 22px;
+	gap: 4px;
+	margin-bottom: 14px;
 	text-align: center;
 }
 
@@ -77,14 +77,15 @@
 
 .title {
 	margin: 0;
-	font-size: 22px;
+	font-size: 20px;
 	font-weight: 500;
 	letter-spacing: -0.01em;
 }
 
 .hint {
 	margin: 0;
-	font-size: 14px;
+	font-size: 13px;
+	line-height: 1.4;
 	color: var(--muted);
 }
 

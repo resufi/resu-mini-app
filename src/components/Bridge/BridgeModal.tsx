@@ -5,6 +5,7 @@ import { useBridgeQuote } from "../../hooks/useBridgeQuote.ts";
 import {
 	DEPOSIT_TARGETS,
 	MIN_BRIDGE_USD,
+	MIN_WITHDRAW_USD,
 	TON_USDT,
 	WITHDRAW_SOURCES,
 	fetchEvmTokenBalance,
@@ -122,10 +123,11 @@ export function BridgeModal({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [mode, target, tonAddress, evmAddress, balanceTick]);
 
+	const minUsd = mode === "deposit" ? MIN_BRIDGE_USD : MIN_WITHDRAW_USD;
 	const amountError = useMemo(() => {
 		if (!authorized || phase === "done") return null;
-		return validateBridgeAmount(amount, decimals, balance);
-	}, [authorized, amount, balance, decimals, phase]);
+		return validateBridgeAmount(amount, decimals, balance, minUsd);
+	}, [authorized, amount, balance, decimals, phase, minUsd]);
 
 	const recipientError = useMemo(() => {
 		if (mode !== "withdraw" || !authorized || phase === "done") return null;
@@ -533,7 +535,7 @@ export function BridgeModal({
 								</p>
 							) : (
 								<ul className={css.warnings}>
-									<li>{t("Minimum withdrawal is ${min}", { min: MIN_BRIDGE_USD })}</li>
+									<li>{t("Minimum withdrawal is ${min}", { min: MIN_WITHDRAW_USD })}</li>
 									<li>{t("Withdrawals are processed by a third-party provider and may take a few minutes.")}</li>
 								</ul>
 							)}

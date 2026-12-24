@@ -79,7 +79,7 @@ export default function App() {
 	const held = useHeightHold();
 
 	const evm = useEvmWallet(EVM_CHAINS[pool.chain] ?? evmChain("hyperevm"));
-	const { data, error, loading, refresh, network } = useProtocol(
+	const { data, error, walletError, paused, loading, refresh, network } = useProtocol(
 		pool,
 		pool.chain === "solana" ? solana.address : null,
 		pool.chain in EVM_CHAINS ? evm.address : null,
@@ -301,6 +301,9 @@ export default function App() {
 											selected={selected}
 											pool={pool}
 											evm={evm}
+											walletError={walletError}
+											paused={paused}
+											onRetry={() => void refresh()}
 											onDone={() => void refresh()}
 										/>
 									) : chain === "solana" ? (
@@ -309,6 +312,8 @@ export default function App() {
 											selected={selected}
 											pool={pool}
 											solana={solana}
+											walletError={walletError}
+											onRetry={() => void refresh()}
 											onDone={() => void refresh()}
 										/>
 									) : !wallet ? (
@@ -319,6 +324,8 @@ export default function App() {
 												data={live}
 												trancheId={selected}
 												pool={pool}
+												walletError={walletError}
+												onRetry={() => void refresh()}
 												onDone={() => void refresh()}
 											/>
 											<PositionsPanel
@@ -369,6 +376,9 @@ function EvmActions({
 	selected,
 	pool,
 	evm,
+	walletError,
+	paused,
+	onRetry,
 	onDone,
 }: {
 	chain: ChainId;
@@ -376,6 +386,9 @@ function EvmActions({
 	selected: number;
 	pool: Pool;
 	evm: EvmWallet;
+	walletError: string | null;
+	paused: string | null;
+	onRetry: () => void;
 	onDone: () => void;
 }) {
 	const auth = useWalletAuthContext();
@@ -416,6 +429,9 @@ function EvmActions({
 					trancheId={selected}
 					pool={pool}
 					wallet={evm}
+					walletError={walletError}
+					paused={paused}
+					onRetry={onRetry}
 					onDone={onDone}
 				/>
 			) : (
@@ -431,12 +447,16 @@ function SolanaActions({
 	selected,
 	pool,
 	solana,
+	walletError,
+	onRetry,
 	onDone,
 }: {
 	data: ProtocolData | null;
 	selected: number;
 	pool: Pool;
 	solana: ReturnType<typeof useSolanaWallet>;
+	walletError: string | null;
+	onRetry: () => void;
 	onDone: () => void;
 }) {
 	const auth = useWalletAuthContext();
@@ -478,6 +498,9 @@ function SolanaActions({
 			decimals={pool.decimals}
 			shareDecimals={shareDecimalsOf(pool)}
 			contracts={pool.solana}
+			minDeposit={pool.minDeposit}
+			walletError={walletError}
+			onRetry={onRetry}
 			wallet={solana}
 			onDone={onDone}
 		/>

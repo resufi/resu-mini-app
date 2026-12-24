@@ -57,6 +57,7 @@
 	"I topped up — check": "我已充值 — 检查",
 	"Could not connect": "无法连接",
 	"Couldn't read live data: {error}": "无法读取实时数据：{error}",
+	"Couldn't load balance": "无法加载余额",
 	"Create": "创建",
 	"Create EVM wallet": "创建 EVM 钱包",
 	"Create Solana wallet": "创建 Solana 钱包",

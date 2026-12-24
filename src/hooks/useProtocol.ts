@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Address } from '@ton/core';
 import { useTonAddress } from '@tonconnect/ui-react';
 import { addrOf, TRANCHES } from '../lib/config';
@@ -122,14 +122,34 @@ export function useProtocol(
         setData(null);
     }
     const [error, setError] = useState<string | null>(null);
+    // Set when the wallet balance/positions read fails while vault data is fine.
+    // Panels use it to show a retry instead of spinning on "Loading balance…".
+    const [walletError, setWalletError] = useState<string | null>(null);
 
     const [paused, setPaused] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+
+    const walletKey =
+        chain === "solana"
+            ? `solana:${solanaAddress ?? ""}`
+            : chain in EVM_CHAINS
+                ? `evm:${chain}:${evmAddress ?? ""}`
+                : `ton:${wallet ?? ""}`;
+    // Wallet the current `data.wallet` belongs to. A refresh of the same wallet
+    // keeps the last known balance on screen instead of flashing "Loading…".
+    const walletKeyRef = useRef<string>("");
 
     const refresh = useCallback(async () => {
         setLoading(true);
         setError(null);
         setPaused(null);
+        const sameWallet = walletKeyRef.current === walletKey;
+        walletKeyRef.current = walletKey;
+        const keepWallet = (base: Omit<ProtocolData, "wallet">) =>
+            setData((prev) => ({
+                ...base,
+                wallet: prev !== null && sameWallet ? prev.wallet : null,
+            }));
         try {
             if (chain === "solana") {
                 if (!pool.vault) return;
@@ -158,15 +178,16 @@ export function useProtocol(
                 };
 
                 if (!solanaAddress) {
-                    setData({ ...base, wallet: null });
+                    keepWallet(base);
                     return;
                 }
 
-                setData({ ...base, wallet: null });
+                keepWallet(base);
                 if (!pool.solana) {
                     throw new Error(t("This Solana vault is not deployed yet."));
                 }
                 const w = await readSolanaWallet(solanaAddress, tranches, pool.solana);
+                setWalletError(null);
                 setData({ ...base, wallet: w });
                 return;
             }
@@ -212,11 +233,12 @@ export function useProtocol(
                 const base = { tranches, vault, headroom: 0n, rate: null, baseApy: null };
 
                 if (isPaused || !evmAddress) {
-                    setData({ ...base, wallet: null });
+                    keepWallet(base);
                     return;
                 }
-                setData({ ...base, wallet: null });
+                keepWallet(base);
                 const w = await readEvmWallet(evmPool, evmAddress);
+                setWalletError(null);
                 setData({
                     ...base,
                     wallet: {
@@ -252,7 +274,7 @@ export function useProtocol(
             const ratePool = addr.assetPool();
             const rate = ratePool ? await readAssetRate(ratePool, addr.jettonMaster()) : null;
 
-            setData({ tranches, vault, headroom, rate, baseApy, wallet: null });
+            keepWallet({ tranches, vault, headroom, rate, baseApy });
             if (!wallet) {
                 return;
             }
@@ -285,9 +307,11 @@ export function useProtocol(
                 });
             }
 
+            setWalletError(null);
             setData({ tranches, vault, headroom, rate, baseApy, wallet: { balance, jettonWallet, positions } });
         } catch (e) {
             const raw = e instanceof Error ? e.message : 'Could not read network data';
+            setWalletError(raw);
 
             const limited = /429|rate limit|too many requests/i.test(raw);
 
@@ -302,7 +326,7 @@ export function useProtocol(
         } finally {
             setLoading(false);
         }
-    }, [wallet, pool, solanaAddress, evmAddress, tonAddress]);
+    }, [wallet, pool, solanaAddress, evmAddress, tonAddress, walletKey]);
 
     useEffect(() => {
         let stopped = false;
@@ -335,6 +359,7 @@ export function useProtocol(
     return {
         data: switched ? null : data,
         error,
+        walletError,
         paused,
         loading,
         refresh,

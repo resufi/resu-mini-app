@@ -41,15 +41,41 @@ const endpoint = () => {
 	return RPC[solanaDeployment.network] ?? RPC.devnet;
 };
 
+const RPC_TIMEOUT_MS = 15_000;
+
 async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-	const res = await fetch(endpoint(), {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-	});
-	const body = await res.json();
-	if (body.error) throw new Error(body.error.message ?? "RPC error");
-	return body.result as T;
+	// A request that never answers used to leave the UI on "Loading balance…"
+	// forever, so every call is bounded and HTTP failures surface as errors.
+	const ctrl = new AbortController();
+	const timer = setTimeout(() => ctrl.abort(), RPC_TIMEOUT_MS);
+	try {
+		const res = await fetch(endpoint(), {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+			signal: ctrl.signal,
+		});
+		if (!res.ok) {
+			throw new Error(
+				res.status === 429
+					? "Solana RPC rate limit (429)"
+					: `Solana RPC HTTP ${res.status}`,
+			);
+		}
+		let body: { result?: T; error?: { message?: string } };
+		try {
+			body = await res.json();
+		} catch {
+			throw new Error("Solana RPC returned a non-JSON response");
+		}
+		if (body.error) throw new Error(body.error.message ?? "RPC error");
+		return body.result as T;
+	} catch (e) {
+		if (ctrl.signal.aborted) throw new Error("Solana RPC timed out");
+		throw e;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 type SolanaTranche = { totalAssets: bigint; totalShares: bigint };

@@ -14,10 +14,13 @@ type Props = {
 	data: ProtocolData;
 	trancheId: number;
 	pool: Pool;
+	/** Last wallet-read error, shown instead of an endless "Loading balance…". */
+	walletError?: string | null;
+	onRetry?: () => void;
 	onDone: () => void;
 };
 
-export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
+export function DepositPanel({ data, trancheId, pool, walletError, onRetry, onDone }: Props) {
 	const decimals = BigInt(pool.decimals);
 	const [tonConnectUI] = useTonConnectUI();
 	const wallet = useTonAddress();
@@ -32,7 +35,9 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 	const problem = !wallet
 		? t("Connect a wallet")
 		: !w
-			? t("Loading balance…")
+			? walletError
+				? t("Couldn't load balance")
+				: t("Loading balance…")
 			: raw && amount === null
 				? t("Invalid amount")
 				: amount !== null && amount < pool.minDeposit
@@ -148,6 +153,16 @@ export function DepositPanel({ data, trancheId, pool, onDone }: Props) {
 			</button>
 
 			{problem && <p className={css.problem}>{problem}</p>}
+			{!w && walletError && (
+				<p className={css.note}>
+					{walletError}{" "}
+					{onRetry && (
+						<button type="button" className={css.retry} onClick={onRetry}>
+							{t("Retry")}
+						</button>
+					)}
+				</p>
+			)}
 			{note && <p className={css.note}>{note}</p>}
 			<p className={css.gas}>
 				{t("+{amount} GRAM for gas, excess is refunded", { amount: fmtAmount(DEPOSIT_TOTAL_TON) })}

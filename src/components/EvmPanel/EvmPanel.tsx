@@ -29,8 +29,6 @@ import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import { useBridgeQuote } from "../../hooks/useBridgeQuote.ts";
 import {
 	DEPOSIT_TARGETS,
-	MIN_BRIDGE_UNITS,
-	MIN_BRIDGE_USD,
 	TON_USDT,
 	fetchTonUsdtBalance,
 	formatAssetAmount,
@@ -41,6 +39,11 @@ type Props = {
 	trancheId: number;
 	pool: Pool;
 	wallet: EvmWallet;
+	/** Last wallet-read error, shown instead of an endless "Loading balance…". */
+	walletError?: string | null;
+	/** Set while stock prices are stale (market closed) and the pool is paused. */
+	paused?: string | null;
+	onRetry?: () => void;
 	onDone: () => void;
 };
 
@@ -49,13 +52,15 @@ const MAX_UINT = (1n << 256n) - 1n;
 /** Vault minDepositUsd is $10; USDG is a 6-decimal dollar stablecoin. */
 const USDG_MIN = 10_000_000n;
 
-export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
+export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, onRetry, onDone }: Props) {
 	const [raw, setRaw] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
 	const [payWith, setPayWith] = useState<"spy" | "usdg" | "ton">("spy");
 	const [usdgBal, setUsdgBal] = useState<bigint | null>(null);
+	const [usdgFailed, setUsdgFailed] = useState(false);
 	const [tonBal, setTonBal] = useState<bigint | null>(null);
+	const [tonFailed, setTonFailed] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const [showInfo, setShowInfo] = useState(false);
 	const auth = useWalletAuthContext();
@@ -108,25 +113,35 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 
 	const refreshUsdg = useCallback(() => {
 		if (!usdgMode || !wallet.address) return;
+		setUsdgFailed(false);
 		readUsdgBalance(wallet.address)
 			.then(setUsdgBal)
-			.catch(() => setUsdgBal(null));
+			.catch(() => {
+				setUsdgBal(null);
+				setUsdgFailed(true);
+			});
 	}, [usdgMode, wallet.address]);
 
 	useEffect(() => {
 		setUsdgBal(null);
+		setUsdgFailed(false);
 		refreshUsdg();
 	}, [refreshUsdg]);
 
 	const refreshTon = useCallback(() => {
 		if (!tonMode || !tonAddress) return;
+		setTonFailed(false);
 		fetchTonUsdtBalance(tonAddress)
 			.then((rawBal) => setTonBal(BigInt(rawBal || "0")))
-			.catch(() => setTonBal(null));
+			.catch(() => {
+				setTonBal(null);
+				setTonFailed(true);
+			});
 	}, [tonMode, tonAddress]);
 
 	useEffect(() => {
 		setTonBal(null);
+		setTonFailed(false);
 		refreshTon();
 	}, [refreshTon]);
 
@@ -146,7 +161,9 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 			? t("Wrong network")
 			: usdgMode
 				? usdgBal === null
-					? t("Loading balance…")
+					? usdgFailed
+						? t("Couldn't load balance")
+						: t("Loading balance…")
 					: raw && amount === null
 						? t("Invalid amount")
 						: amount !== null && amount < USDG_MIN
@@ -158,16 +175,22 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 					? auth.status !== "authorized"
 						? t("Connect a wallet")
 						: tonBal === null
-							? t("Loading balance…")
+							? tonFailed
+								? t("Couldn't load balance")
+								: t("Loading balance…")
 							: raw && amount === null
 								? t("Invalid amount")
-								: amount !== null && amount < MIN_BRIDGE_UNITS
-									? t("Minimum amount is ${min}", { min: MIN_BRIDGE_USD })
+								: amount !== null && amount < pool.minDeposit
+									? t("Minimum is {amount}", { amount: fmtAmount(pool.minDeposit, 6, decimals) })
 									: amount !== null && amount > tonBal
 										? t("Exceeds your balance")
 										: null
+					: paused
+					? paused
 					: !w
-					? t("Loading balance…")
+					? walletError
+						? t("Couldn't load balance")
+						: t("Loading balance…")
 					: raw && amount === null
 						? t("Invalid amount")
 						: amount !== null && amount < pool.minDeposit
@@ -604,6 +627,32 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 			</button>
 
 			{problem && <p className={css.problem}>{problem}</p>}
+			{!w && walletError && !paused && (
+				<p className={css.note}>
+					{walletError}{" "}
+					{onRetry && (
+						<button type="button" className={css.retry} onClick={onRetry}>
+							{t("Retry")}
+						</button>
+					)}
+				</p>
+			)}
+			{usdgMode && usdgFailed && (
+				<p className={css.note}>
+					{t("Couldn't load balance")}{" "}
+					<button type="button" className={css.retry} onClick={refreshUsdg}>
+						{t("Retry")}
+					</button>
+				</p>
+			)}
+			{tonMode && tonFailed && (
+				<p className={css.note}>
+					{t("Couldn't load balance")}{" "}
+					<button type="button" className={css.retry} onClick={refreshTon}>
+						{t("Retry")}
+					</button>
+				</p>
+			)}
 			{note && <p className={css.note}>{note}</p>}
 
 			{tonMode && bridgeTarget && quote && (

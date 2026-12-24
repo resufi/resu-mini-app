@@ -20,11 +20,14 @@ type Props = {
 	/** Tranche share decimals; defaults to `decimals` when the pool omits them. */
 	shareDecimals?: number;
 	contracts?: SolanaContracts;
+	/** Pool minimum deposit, in asset base units. */
+	minDeposit: bigint;
+	/** Last wallet-read error, shown instead of an endless "Loading balance…". */
+	walletError?: string | null;
+	onRetry?: () => void;
 	wallet: ReturnType<typeof useSolanaWallet>;
 	onDone: () => void;
 };
-
-const MIN_DEPOSIT = 1_000_000n;
 
 export function SolanaPanel({
 	data,
@@ -33,6 +36,9 @@ export function SolanaPanel({
 	decimals,
 	shareDecimals,
 	contracts,
+	minDeposit,
+	walletError,
+	onRetry,
 	wallet,
 	onDone,
 }: Props) {
@@ -69,11 +75,13 @@ export function SolanaPanel({
 		: !contracts
 			? t("Pool is not deployed")
 		: !w
-			? t("Loading balance…")
+			? walletError
+				? t("Couldn't load balance")
+				: t("Loading balance…")
 			: raw && amount === null
 				? t("Invalid amount")
-				: amount !== null && amount < MIN_DEPOSIT
-					? t("Amount too small")
+				: amount !== null && amount < minDeposit
+					? t("Minimum is {amount}", { amount: fmtAmount(minDeposit, 6, d) })
 					: amount !== null && amount > w.balance
 						? t("Exceeds your balance")
 						: null;
@@ -205,6 +213,16 @@ export function SolanaPanel({
 					{busy ? t("Sending…") : (problem ?? t("Deposit"))}
 				</button>
 
+				{!w && walletError && (
+					<p className={css.problem}>
+						{walletError}{" "}
+						{onRetry && (
+							<button type="button" className={css.retry} onClick={onRetry}>
+								{t("Retry")}
+							</button>
+						)}
+					</p>
+				)}
 				{note && <p className={css.note}>{note}</p>}
 			</section>
 

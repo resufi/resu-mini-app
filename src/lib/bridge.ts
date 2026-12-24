@@ -104,8 +104,13 @@ export const WITHDRAW_SOURCES: BridgeTarget[] = [DEPOSIT_TARGETS[0]];
 
 export const OMNISTON_INTEGRATOR_FEE_PIPS = 10_000;
 
-export const MIN_BRIDGE_USD = 10;
+/** Our own floor for deposits, set to the smallest pool minimum ($1). */
+export const MIN_BRIDGE_USD = 1;
 export const MIN_BRIDGE_UNITS = BigInt(MIN_BRIDGE_USD) * 10n ** 6n;
+
+/** Withdrawals keep a higher floor so provider fees do not eat the transfer. */
+export const MIN_WITHDRAW_USD = 10;
+export const MIN_WITHDRAW_UNITS = BigInt(MIN_WITHDRAW_USD) * 10n ** 6n;
 
 export function omnistonApiUrl(): string {
 	return env("VITE_OMNISTON_API_URL") ?? "wss://omni-ws.ston.fi";
@@ -165,12 +170,13 @@ export function validateBridgeAmount(
 	amount: string,
 	decimals: number,
 	balance?: string | null,
+	minUsd: number = MIN_BRIDGE_USD,
 ): string | null {
 	if (!amount.trim()) return null;
 	const units = parseAmount(amount, BigInt(decimals));
 	if (units === null) return t("Invalid amount");
-	if (units < MIN_BRIDGE_UNITS)
-		return t("Minimum amount is ${min}", { min: MIN_BRIDGE_USD });
+	if (units < BigInt(minUsd) * 10n ** BigInt(decimals))
+		return t("Minimum amount is ${min}", { min: minUsd });
 	if (balance !== undefined && balance !== null && units > BigInt(balance))
 		return t("Exceeds your balance");
 	return null;

@@ -57,6 +57,7 @@
 	"I topped up — check": "Ya recargué — comprobar",
 	"Could not connect": "No se pudo conectar",
 	"Couldn't read live data: {error}": "No se pudieron leer los datos en directo: {error}",
+	"Couldn't load balance": "No se pudo cargar el saldo",
 	"Create": "Crear",
 	"Create EVM wallet": "Crear billetera EVM",
 	"Create Solana wallet": "Crear billetera Solana",

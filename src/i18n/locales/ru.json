@@ -78,6 +78,7 @@
 	"Could not save the wallet on this device.": "Не удалось сохранить кошелёк на этом устройстве.",
 	"Couldn't get a quote": "Не удалось получить котировку",
 	"Couldn't read live data: {error}": "Не удалось прочитать данные: {error}",
+	"Couldn't load balance": "Не удалось загрузить баланс",
 	"Create": "Создать",
 	"Create EVM wallet": "Создать EVM-кошелёк",
 	"Create Solana wallet": "Создать Solana-кошелёк",

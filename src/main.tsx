@@ -4,11 +4,10 @@ import { useLang } from './i18n/index.ts';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { THEME, TonConnectUIProvider } from '@tonconnect/ui-react';
-import {
-  CrossmintProvider,
-  CrossmintWalletProvider,
-} from '@crossmint/client-sdk-react-ui';
+import { CrossmintProvider } from '@crossmint/client-sdk-react-ui';
+import { CrossmintWalletBaseProvider } from '@crossmint/client-sdk-react-base';
 import App from './App';
+import { createDeviceSignerStorage } from './lib/deviceSignerStorage.ts';
 import './styles/tokens.css';
 import { env } from "./lib/env.ts";
 import { useTheme } from "./hooks/useTheme.ts";
@@ -75,6 +74,10 @@ function Root() {
 
 const crossmintApiKey = env("VITE_CROSSMINT_API_KEY") ?? "";
 const authApiUrl = env("VITE_AUTH_API_URL") ?? "";
+// The stock react-ui provider builds an iframe-based device signer storage that
+// is unsupported in Telegram's iOS/Android webviews. We mount the base provider
+// directly with our IndexedDB + WebCrypto storage instead.
+const deviceSignerKeyStorage = createDeviceSignerStorage(crossmintApiKey);
 
 // Without an API key CrossmintProvider throws during render; with no boundary
 // that unmounts the whole tree and leaves a blank page. Surface it instead.
@@ -123,9 +126,9 @@ if (!crossmintApiKey || !authApiUrl) {
             <ErrorBoundary>
                 <CrossmintProvider apiKey={crossmintApiKey}>
                     <TelegramAuthProvider>
-                        <CrossmintWalletProvider>
+                        <CrossmintWalletBaseProvider deviceSignerKeyStorage={deviceSignerKeyStorage}>
                             <Root />
-                        </CrossmintWalletProvider>
+                        </CrossmintWalletBaseProvider>
                     </TelegramAuthProvider>
                 </CrossmintProvider>
             </ErrorBoundary>

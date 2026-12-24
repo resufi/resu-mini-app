@@ -21,6 +21,15 @@ export function CrossmintWalletProvider({ children }: { children: React.ReactNod
 	return <>{children}</>;
 }
 
+export function CrossmintWalletBaseProvider({
+	children,
+}: {
+	children: React.ReactNode;
+	deviceSignerKeyStorage?: unknown;
+}) {
+	return <>{children}</>;
+}
+
 export function useCrossmint() {
 	return {
 		crossmint: {},

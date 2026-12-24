@@ -17,6 +17,8 @@
     },
     "dependencies": {
         "@crossmint/client-sdk-react-ui": "^5.7.2",
+        "@crossmint/client-sdk-react-base": "2.6.10",
+        "@crossmint/wallets-sdk": "1.28.0",
         "@orbs-network/ton-access": "^2.3.3",
         "@solana/spl-token": "^0.4.15",
         "@solana/wallet-standard-features": "^1.4.0",

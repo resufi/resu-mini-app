@@ -10,6 +10,12 @@ export default defineConfig(({ mode }) => ({
             '@crossmint/client-sdk-react-ui': fileURLToPath(
                 new URL('./smoke.crossmint-stub.tsx', import.meta.url),
             ),
+            '@crossmint/client-sdk-react-base': fileURLToPath(
+                new URL('./smoke.crossmint-stub.tsx', import.meta.url),
+            ),
+            '@crossmint/wallets-sdk': fileURLToPath(
+                new URL('./smoke.wallets-sdk-stub.ts', import.meta.url),
+            ),
         },
     },
 

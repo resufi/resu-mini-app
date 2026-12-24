@@ -8,6 +8,7 @@ import {
 import { useTelegramAuth } from "./TelegramAuthProvider.tsx";
 import { authApi } from "../lib/authApi.ts";
 import { tg } from "../lib/telegram.ts";
+import { forceDesktopTonConnectModal } from "../lib/tonConnectViewport.ts";
 import { VersionedTransaction } from "@solana/web3.js";
 import * as React from "react";
 import type { TypedDataPayload } from "../hooks/useEvmWallet.ts";
@@ -479,19 +480,29 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 				}
 
 				dispatch({ type: "set_waiting_ton_wallet" });
+				// Telegram Desktop's mini-app window is narrow enough for TonConnect
+				// to treat it as a phone and auto-redirect to Tonkeeper's web page.
+				// Report a desktop width while the modal is open so QR is offered.
+				const restoreViewport = forceDesktopTonConnectModal();
 				const unsubscribe = tonConnectUI.onModalStateChange((modalState) => {
 					if (modalState.status !== "closed") {
 						return;
 					}
 
 					unsubscribe();
+					restoreViewport?.();
 
 					if (modalState.closeReason !== "wallet-selected" && !tonConnectUI.wallet) {
 						dispatch({ type: "ton_disconnected" });
 					}
 				});
 
-				await tonConnectUI.openModal();
+				try {
+					await tonConnectUI.openModal();
+				} catch (error) {
+					restoreViewport?.();
+					throw error;
+				}
 			} catch (error) {
 				dispatch({
 					type: "set_error",

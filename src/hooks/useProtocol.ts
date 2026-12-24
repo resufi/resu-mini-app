@@ -114,32 +114,55 @@ export function useProtocol(
     const addr = addrOf(pool);
     const tonLive = useTonAddress();
     const wallet = tonAddress !== undefined ? tonAddress : tonLive;
-    const [data, setData] = useState<ProtocolData | null>(null);
+    const [data, setDataState] = useState<ProtocolData | null>(null);
     const [dataPool, setDataPool] = useState(pool);
     const switched = dataPool !== pool;
     if (switched) {
         setDataPool(pool);
-        setData(null);
+        setDataState(null);
     }
-    const [error, setError] = useState<string | null>(null);
+    const [error, setErrorState] = useState<string | null>(null);
     // Set when the wallet balance/positions read fails while vault data is fine.
     // Panels use it to show a retry instead of spinning on "Loading balance…".
-    const [walletError, setWalletError] = useState<string | null>(null);
+    const [walletError, setWalletErrorState] = useState<string | null>(null);
 
-    const [paused, setPaused] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    const [paused, setPausedState] = useState<string | null>(null);
+    const [loading, setLoadingState] = useState(false);
+
+    // Bumped on every refresh and on pool/wallet switch, so a slow read that
+    // started for the previous pool cannot overwrite the current pool's state.
+    const seqRef = useRef(0);
 
     const walletKey =
         chain === "solana"
-            ? `solana:${solanaAddress ?? ""}`
+            ? `solana:${pool.id}:${solanaAddress ?? ""}`
             : chain in EVM_CHAINS
-                ? `evm:${chain}:${evmAddress ?? ""}`
-                : `ton:${wallet ?? ""}`;
+                ? `evm:${chain}:${pool.id}:${evmAddress ?? ""}`
+                : `ton:${pool.id}:${wallet ?? ""}`;
     // Wallet the current `data.wallet` belongs to. A refresh of the same wallet
     // keeps the last known balance on screen instead of flashing "Loading…".
     const walletKeyRef = useRef<string>("");
 
     const refresh = useCallback(async () => {
+        const seq = ++seqRef.current;
+        const live = () => seq === seqRef.current;
+        const setData = (
+            v: ProtocolData | null | ((prev: ProtocolData | null) => ProtocolData | null),
+        ) => {
+            if (live()) setDataState(v);
+        };
+        const setError = (v: string | null) => {
+            if (live()) setErrorState(v);
+        };
+        const setWalletError = (v: string | null) => {
+            if (live()) setWalletErrorState(v);
+        };
+        const setPaused = (v: string | null) => {
+            if (live()) setPausedState(v);
+        };
+        const setLoading = (v: boolean) => {
+            if (live()) setLoadingState(v);
+        };
         setLoading(true);
         setError(null);
         setPaused(null);
@@ -351,6 +374,7 @@ export function useProtocol(
 
         return () => {
             stopped = true;
+            seqRef.current += 1;
             clearTimeout(timer);
             document.removeEventListener("visibilitychange", onVisible);
         };

@@ -8,7 +8,11 @@ server-side. Email / One-time codes / D1 / Resend are gone.
 - Cloudflare Worker (plain ESM, no build step, no database).
 - Endpoints:
   - `POST /auth/v1/telegram` `{ initData }` → `{ jwt, expiresAt, user: { id, username, firstName } }`
-  - `POST /auth/v1/wallets/ensure` `{ initData, deviceSigner: { publicKey: { x, y }, name } }` → `{ wallets: { evm, solana } }`
+  - `POST /auth/v1/wallets/ensure` `{ initData, deviceSigner: { publicKey: { x, y }, name } }` →
+    `{ wallets: { evm, solana } }`, each wallet `{ chainType, address, locator, status, funding? }`
+    where `status` is `"active"` (signer registered, wallet usable) or `"needs_funding"` (wallet exists and can
+    receive funds, but its network fee is not covered yet: `funding: { asset, amount }` tells the user what to
+    send to `address`). Calling `ensure` again after the top-up activates the wallet.
   - `GET /.well-known/jwks.json` (also `/auth/v1/jwks.json`) — public key for Crossmint
   - `GET /health` → `{ ok: true }`
 - `initData` is validated with `HMAC-SHA256(key = HMAC_SHA256("WebAppData", bot_token), data_check_string)`,
@@ -29,6 +33,16 @@ server-side. Email / One-time codes / D1 / Resend are gone.
 - Errors: `401 invalid_init_data | init_data_expired`, `400 bad_request | invalid_device_signer`,
   `502 crossmint_auth_error | crossmint_unavailable | crossmint_error | wallet_setup_failed`,
   `504 wallet_setup_timeout`.
+- `needs_funding` (not an error): Crossmint rejected signer registration/approval with 422 "Insufficient <ASSET>
+  balance to cover transaction fees" — the wallet cannot pay its own transaction fee. On Solana in production the
+  default fee payer is the executing wallet (paid in USDC); a fresh wallet has 0 USDC, so device-signer
+  registration (always an on-chain transaction on Solana) fails. The worker returns 200 with
+  `status: "needs_funding"` and `funding: { asset, amount }`; the asset is parsed from Crossmint's message
+  (fallback USDC on Solana, ETH on EVM), the amount defaults to `0.05` and can be overridden with
+  `WALLET_FUNDING_AMOUNT` / `WALLET_FUNDING_AMOUNT_EVM` / `WALLET_FUNDING_AMOUNT_SOLANA` (and
+  `WALLET_FUNDING_ASSET` / `WALLET_FUNDING_ASSET_EVM` / `WALLET_FUNDING_ASSET_SOLANA` as asset fallbacks).
+  After the user tops up the wallet, the next `ensure` call completes registration/approval and returns
+  `status: "active"`. The other chain is unaffected (EVM stays active while Solana needs funding).
 
 ## Local tests
 
@@ -117,6 +131,8 @@ Note: `initData` can only be obtained inside Telegram; for local browser work th
 | `ALLOWED_ORIGINS` | var | comma-separated CORS origins |
 | `ACCESS_TTL_SECONDS` | var | access JWT lifetime, default 3600 |
 | `INITDATA_MAX_AGE_SECONDS` | var | max age of `auth_date` in initData, default 86400 |
+| `WALLET_FUNDING_AMOUNT` | var (optional) | suggested top-up amount shown to the user when a wallet needs funding, default `0.05` (per-chain overrides `_EVM` / `_SOLANA`) |
+| `WALLET_FUNDING_ASSET` | var (optional) | fallback fee asset when Crossmint's error message does not name it, default USDC (Solana) / ETH (EVM) (per-chain overrides `_EVM` / `_SOLANA`) |
 | `JWT_PRIVATE_KEY` | secret | base64 PKCS#8 DER (RSA 2048) |
 | `JWT_PUBLIC_KEY` | secret | base64 SPKI DER |
 | `TELEGRAM_BOT_TOKEN` | secret | Telegram bot token for initData HMAC |

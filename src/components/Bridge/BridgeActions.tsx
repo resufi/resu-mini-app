@@ -19,7 +19,7 @@ export function BridgeActions({ onGoToChain }: { onGoToChain: (chain: EvmBridgeC
 		}
 		setMode(next);
 		if (auth.status === "authorized") {
-			if (!auth.evmAddress || (next === "withdraw" && !auth.unlocked)) auth.ensureKeystores();
+			if (!auth.evmAddress || (next === "withdraw" && !auth.evmReady)) auth.ensureKeystores();
 		}
 	}
 

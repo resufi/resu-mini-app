@@ -154,7 +154,7 @@ export function BridgeModal({
 			authorized.ensureKeystores();
 			return;
 		}
-		if (mode === "withdraw" && !authorized.unlocked) {
+		if (mode === "withdraw" && !authorized.evmReady) {
 			authorized.ensureKeystores();
 			return;
 		}

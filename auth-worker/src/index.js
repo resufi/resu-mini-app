@@ -365,10 +365,11 @@ function crossmintBase(env) {
 	return crossmintEnvironment(env) === "staging" ? "https://staging.crossmint.com" : "https://www.crossmint.com";
 }
 
-function crossmintFailure(op, res) {
+function crossmintFailure(op, res, chainType) {
 	const detail = res.data && typeof res.data === "object" ? res.data.message || res.data.error : null;
 	console.error(
 		`crossmint ${op} failed`,
+		chainType ? `[${chainType}]` : "",
 		res.status,
 		typeof detail === "string" ? detail.slice(0, 300) : "",
 	);
@@ -423,30 +424,30 @@ async function cmRequest(env, method, path, body) {
 	return { status: res.status, ok: res.ok, data };
 }
 
-async function cmGetWallet(env, walletLocator) {
+async function cmGetWallet(env, walletLocator, chainType) {
 	const res = await cmRequest(env, "GET", `${WALLET_API_PATH}/${walletLocator}`);
 	if (res.ok) {
 		if (res.data && typeof res.data === "object" && !("error" in res.data) && typeof res.data.address === "string") {
 			return res.data;
 		}
 		if (res.data && typeof res.data === "object" && "error" in res.data) return null;
-		throw crossmintFailure("getWallet", res);
+		throw crossmintFailure("getWallet", res, chainType);
 	}
 	if (res.status === 404) return null;
-	throw crossmintFailure("getWallet", res);
+	throw crossmintFailure("getWallet", res, chainType);
 }
 
-async function cmCreateWallet(env, payload) {
+async function cmCreateWallet(env, payload, chainType) {
 	const res = await cmRequest(env, "POST", WALLET_API_PATH, payload);
 	if (res.ok && res.data && typeof res.data === "object" && !("error" in res.data)) {
 		return res.data;
 	}
 	// 409: wallet already exists (e.g. created by a concurrent request) — caller re-fetches.
 	if (res.status === 409) return null;
-	throw crossmintFailure("createWallet", res);
+	throw crossmintFailure("createWallet", res, chainType);
 }
 
-async function cmGetSigner(env, walletLocator, signerLocator) {
+async function cmGetSigner(env, walletLocator, signerLocator, chainType) {
 	const res = await cmRequest(
 		env,
 		"GET",
@@ -457,7 +458,50 @@ async function cmGetSigner(env, walletLocator, signerLocator) {
 		return res.data;
 	}
 	if (res.status === 404) return null;
-	throw crossmintFailure("getSigner", res);
+	throw crossmintFailure("getSigner", res, chainType);
+}
+
+// Crossmint rejects signer registration / approval with 422 when the new wallet
+// cannot pay the transaction fee from its own balance (Solana production default:
+// fee payer = executing wallet, paid in USDC; a fresh wallet holds 0 USDC).
+// The wallet exists and can already receive funds, so instead of failing the
+// whole request we tell the client which asset to top up and how much.
+const DEFAULT_FUNDING_ASSET = { solana: "USDC", evm: "ETH" };
+const DEFAULT_FUNDING_AMOUNT = "0.05";
+
+function fundingRequirement(env, chainType, detail) {
+	const upper = String(chainType).toUpperCase();
+	const configuredAsset = env[`WALLET_FUNDING_ASSET_${upper}`] || env.WALLET_FUNDING_ASSET;
+	const configuredAmount = env[`WALLET_FUNDING_AMOUNT_${upper}`] || env.WALLET_FUNDING_AMOUNT;
+	let parsedAsset = null;
+	if (typeof detail === "string") {
+		const match = detail.match(/insufficient\s+([A-Za-z0-9]{2,12})\s+balance/i);
+		if (match) parsedAsset = match[1].toUpperCase();
+	}
+	return {
+		asset: parsedAsset || configuredAsset || DEFAULT_FUNDING_ASSET[chainType] || "USDC",
+		amount: String(configuredAmount || DEFAULT_FUNDING_AMOUNT),
+	};
+}
+
+function insufficientFeeError(env, res, chainType) {
+	if (!res || res.status !== 422) return null;
+	const detail = res.data && typeof res.data === "object" ? res.data.message : null;
+	if (typeof detail !== "string" || !/insufficient .*balance to cover (transaction )?fees/i.test(detail)) {
+		return null;
+	}
+	const funding = fundingRequirement(env, chainType, detail);
+	console.warn(`wallet_fee_required [${chainType}]: needs ${funding.amount} ${funding.asset}`);
+	return new HttpError(
+		502,
+		"wallet_fee_required",
+		"The wallet could not be activated because its network fee is not covered.",
+		{ chainType, funding },
+	);
+}
+
+function needsFundingWallet(chainType, wallet, locator, funding) {
+	return { chainType, address: wallet.address, locator, status: "needs_funding", funding };
 }
 
 function registerSignerBody(chainType, deviceSigner) {
@@ -558,18 +602,22 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	const deviceLocator = deviceSignerLocator(devicePublicKey);
 	const deviceSigner = { type: "device", publicKey: devicePublicKey, name };
 
-	let wallet = await cmGetWallet(env, walletLocator);
+	let wallet = await cmGetWallet(env, walletLocator, chainType);
 	if (!wallet) {
-		await cmCreateWallet(env, {
-			type: "smart",
-			chainType,
-			config: {
-				adminSigner: { type: "server", address: serverSigner.address },
-				delegatedSigners: [{ signer: deviceSigner }],
+		await cmCreateWallet(
+			env,
+			{
+				type: "smart",
+				chainType,
+				config: {
+					adminSigner: { type: "server", address: serverSigner.address },
+					delegatedSigners: [{ signer: deviceSigner }],
+				},
+				owner: `userId:tg_${tgUserId}`,
 			},
-			owner: `userId:tg_${tgUserId}`,
-		});
-		wallet = await cmGetWallet(env, walletLocator);
+			chainType,
+		);
+		wallet = await cmGetWallet(env, walletLocator, chainType);
 		if (!wallet) {
 			throw new HttpError(502, "wallet_setup_failed", "Could not create the wallet. Please try again.", {
 				retryable: true,
@@ -577,28 +625,39 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 		}
 	}
 
-	let signerData = await cmGetSigner(env, walletLocator, deviceLocator);
+	let signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
 	if (!signerData) {
 		const reg = await cmRegisterSigner(env, walletLocator, registerSignerBody(chainType, deviceSigner));
 		if (!reg.error) {
 			signerData = reg.data;
 		} else {
 			// Possibly registered concurrently — re-read before giving up.
-			signerData = await cmGetSigner(env, walletLocator, deviceLocator);
-			if (!signerData) throw crossmintFailure("registerSigner", reg.res);
+			signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
+			if (!signerData) {
+				const fee = insufficientFeeError(env, reg.res, chainType);
+				if (fee) return needsFundingWallet(chainType, wallet, walletLocator, fee.extra.funding);
+				throw crossmintFailure("registerSigner", reg.res, chainType);
+			}
 		}
 	}
 
-	await settleSignerRegistration(env, {
-		chainType,
-		chainKey,
-		walletLocator,
-		deviceLocator,
-		serverSigner,
-		signerData,
-	});
+	try {
+		await settleSignerRegistration(env, {
+			chainType,
+			chainKey,
+			walletLocator,
+			deviceLocator,
+			serverSigner,
+			signerData,
+		});
+	} catch (error) {
+		if (error instanceof HttpError && error.code === "wallet_fee_required") {
+			return needsFundingWallet(chainType, wallet, walletLocator, error.extra.funding);
+		}
+		throw error;
+	}
 
-	return { chainType, address: wallet.address, locator: walletLocator };
+	return { chainType, address: wallet.address, locator: walletLocator, status: "active" };
 }
 
 async function settleSignerRegistration(env, { chainType, chainKey, walletLocator, deviceLocator, serverSigner, signerData }) {
@@ -654,7 +713,9 @@ async function settleSignerRegistration(env, { chainType, chainKey, walletLocato
 						res.data &&
 						typeof res.data === "object" &&
 						res.data.message === CROSSMINT_ALREADY_APPROVED;
-					if (!res.ok && !alreadyApproved) throw crossmintFailure("approve", res);
+					if (!res.ok && !alreadyApproved) {
+						throw insufficientFeeError(env, res, chainType) || crossmintFailure("approve", res, chainType);
+					}
 				}
 			}
 		}
@@ -668,7 +729,7 @@ async function settleSignerRegistration(env, { chainType, chainKey, walletLocato
 			);
 		}
 		await delay(SIGNER_POLL_INTERVAL_MS);
-		const next = await cmGetSigner(env, walletLocator, deviceLocator);
+		const next = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
 		if (next) current = next;
 	}
 }

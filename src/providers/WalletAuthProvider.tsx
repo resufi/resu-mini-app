@@ -6,7 +6,7 @@ import {
 	useWallet,
 } from "@crossmint/client-sdk-react-ui";
 import { useTelegramAuth } from "./TelegramAuthProvider.tsx";
-import { authApi } from "../lib/authApi.ts";
+import { authApi, type WalletFunding, type WalletInfo } from "../lib/authApi.ts";
 import { tg } from "../lib/telegram.ts";
 import { forceDesktopTonConnectModal } from "../lib/tonConnectViewport.ts";
 import { VersionedTransaction } from "@solana/web3.js";
@@ -64,7 +64,15 @@ export type WalletAuthContextValue =
 			tonAddress: string;
 			hasKeystore: boolean;
 			hasSolanaKeystore: boolean;
-			/** True while the Crossmint EVM and Solana wallets are resolved and can sign. */
+			/** True while the Crossmint EVM wallet is resolved and can sign. */
+			evmReady: boolean;
+			/** True while the Crossmint Solana wallet is resolved and can sign. */
+			solanaReady: boolean;
+			/** Set when the EVM wallet exists but must be topped up before it can sign. */
+			evmFunding: WalletFunding | null;
+			/** Set when the Solana wallet exists but must be topped up before it can sign. */
+			solanaFunding: WalletFunding | null;
+			/** True while both the Crossmint EVM and Solana wallets are resolved and can sign. */
 			unlocked: boolean;
 			ensureKeystores: () => void;
 			logout: () => Promise<void>;
@@ -136,6 +144,35 @@ type CmWallet = NonNullable<CmWalletContext["wallet"]>;
 type CmWalletError = CmWalletContext["error"];
 
 type ResolvedWallet = { wallet: CmWallet; address: string; jwt: string };
+
+type ChainFundingState = { evm: WalletFunding | null; solana: WalletFunding | null };
+
+const DEFAULT_FUNDING: Record<"evm" | "solana", WalletFunding> = {
+	evm: { asset: "ETH", amount: "0.05" },
+	solana: { asset: "USDC", amount: "0.05" },
+};
+
+function needsFunding(info: WalletInfo | undefined): boolean {
+	return info?.status === "needs_funding";
+}
+
+function fundingOf(info: WalletInfo, chainType: "evm" | "solana"): WalletFunding {
+	const asset =
+		info.funding && typeof info.funding.asset === "string" && info.funding.asset.trim()
+			? info.funding.asset.trim()
+			: DEFAULT_FUNDING[chainType].asset;
+	const amount =
+		info.funding && typeof info.funding.amount === "string" && info.funding.amount.trim()
+			? info.funding.amount.trim()
+			: DEFAULT_FUNDING[chainType].amount;
+	return { asset, amount };
+}
+
+function sameFunding(a: WalletFunding | null, b: WalletFunding | null): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return a.asset === b.asset && a.amount === b.amount;
+}
 
 // Local chain keys mapped onto the Crossmint EVM chain identifiers. HyperEVM
 // and Monad are not offered by Crossmint yet and fail with a readable error.
@@ -244,9 +281,14 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		evm: string | null;
 		solana: string | null;
 	}>({ evm: null, solana: null });
+	const [funding, setFunding] = React.useState<ChainFundingState>({ evm: null, solana: null });
+	const addressesRef = React.useRef(addresses);
+	addressesRef.current = addresses;
 
 	const stateRef = React.useRef(state);
 	stateRef.current = state;
+	const fundingRef = React.useRef(funding);
+	fundingRef.current = funding;
 	const ctxRef = React.useRef(walletCtx);
 	ctxRef.current = walletCtx;
 	const authRef = React.useRef(cmAuth);
@@ -275,6 +317,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		solanaWalletRef.current = null;
 		evmChainWalletsRef.current = new Map();
 		resolveRef.current = null;
+		setFunding({ evm: null, solana: null });
 	}, []);
 
 	// The device signer is the key Crossmint generates and keeps for signing on
@@ -354,36 +397,68 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 					// signer it holds) and enables this device as a signer.
 					const device = await createDeviceSignerOrThrow(jwt);
 					if (jwtRef.current !== jwt) return;
-					await authApi.ensureWallets(initData, device);
+					const ensured = await authApi.ensureWallets(initData, device);
 					if (jwtRef.current !== jwt) return;
 
+					const publishAddress = (chain: "evm" | "solana", address: string) =>
+						setAddresses((prev) =>
+							prev[chain] === address ? prev : { ...prev, [chain]: address },
+						);
+
+					const evmInfo = ensured?.wallets?.evm;
+					const solanaInfo = ensured?.wallets?.solana;
+					const evmNeedsFunding = needsFunding(evmInfo);
+					const solanaNeedsFunding = needsFunding(solanaInfo);
+
+					const updateFunding = (chain: "evm" | "solana", value: WalletFunding | null) =>
+						setFunding((prev) =>
+							sameFunding(prev[chain], value) ? prev : { ...prev, [chain]: value },
+						);
+
+					// Funding requirements are only cleared once the wallet actually
+					// resolved, so the top-up card stays put while a re-check runs.
+					if (evmNeedsFunding && evmInfo) updateFunding("evm", fundingOf(evmInfo, "evm"));
+					if (solanaNeedsFunding && solanaInfo) {
+						updateFunding("solana", fundingOf(solanaInfo, "solana"));
+					}
+					// A wallet awaiting its fee still has an address: show it right away
+					// so the user can top it up (and send the deposit to it).
+					if (evmNeedsFunding && evmInfo?.address) publishAddress("evm", evmInfo.address);
+					if (solanaNeedsFunding && solanaInfo?.address) {
+						publishAddress("solana", solanaInfo.address);
+					}
+
 					let evm = evmWalletRef.current;
-					if (!evm || evm.jwt !== jwt) {
+					if (evmNeedsFunding) {
+						evmWalletRef.current = null;
+						evmChainWalletsRef.current = new Map();
+					} else if (!evm || evm.jwt !== jwt) {
 						const wallet = await getWalletOrThrow(jwt, "base", "EVM");
 						if (jwtRef.current !== jwt) return;
 						const record: ResolvedWallet = { wallet, address: wallet.address, jwt };
 						evm = record;
 						evmWalletRef.current = record;
 						evmChainWalletsRef.current = new Map([["base", wallet]]);
-						setAddresses((prev) =>
-							prev.evm === record.address ? prev : { ...prev, evm: record.address },
-						);
+						publishAddress("evm", record.address);
+						updateFunding("evm", null);
 					} else {
 						evmChainWalletsRef.current.set("base", evm.wallet);
+						updateFunding("evm", null);
 					}
 
 					let solana = solanaWalletRef.current;
-					if (!solana || solana.jwt !== jwt) {
+					if (solanaNeedsFunding) {
+						solanaWalletRef.current = null;
+					} else if (!solana || solana.jwt !== jwt) {
 						const wallet = await getWalletOrThrow(jwt, "solana", "Solana");
 						if (jwtRef.current !== jwt) return;
 						const record: ResolvedWallet = { wallet, address: wallet.address, jwt };
 						solana = record;
 						solanaWalletRef.current = record;
-						setAddresses((prev) =>
-							prev.solana === record.address
-								? prev
-								: { ...prev, solana: record.address },
-						);
+						publishAddress("solana", record.address);
+						updateFunding("solana", null);
+					} else {
+						updateFunding("solana", null);
 					}
 
 					const ton = prevTonRef.current;
@@ -394,6 +469,14 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 					if (jwtRef.current !== jwt) return;
 					const current = stateRef.current;
 					if (current.status === "unauthorized" || current.status === "initial") {
+						return;
+					}
+					// A background funding check that fails transiently keeps the top-up
+					// card up; the next poll retries instead of replacing the screen.
+					if (
+						current.status === "authorized" &&
+						(fundingRef.current.evm !== null || fundingRef.current.solana !== null)
+					) {
 						return;
 					}
 					dispatch({
@@ -576,7 +659,11 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		if (evmReady && solanaReady) return;
 
 		if (jwtNow) {
-			dispatch({ type: "ensure_keystores", tonAddress: current.tonAddress });
+			// Re-checking a wallet that awaits funding happens in place: once any
+			// address is known the authorized screen stays up (auto-poll every few
+			// seconds), and only the first unlock shows the transient unlocking card.
+			const known = addressesRef.current.evm !== null || addressesRef.current.solana !== null;
+			if (!known) dispatch({ type: "ensure_keystores", tonAddress: current.tonAddress });
 			void resolveWallets(jwtNow);
 			return;
 		}
@@ -737,12 +824,11 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		[addresses.evm, evmSignTypedData, omnistonClient],
 	);
 
-	const unlocked =
-		jwt !== null &&
-		evmWalletRef.current !== null &&
-		solanaWalletRef.current !== null &&
-		evmWalletRef.current.jwt === jwt &&
-		solanaWalletRef.current.jwt === jwt;
+	const evmReady =
+		jwt !== null && evmWalletRef.current !== null && evmWalletRef.current.jwt === jwt;
+	const solanaReady =
+		jwt !== null && solanaWalletRef.current !== null && solanaWalletRef.current.jwt === jwt;
+	const unlocked = evmReady && solanaReady;
 
 	const value = React.useMemo<WalletAuthContextValue>(() => {
 		switch (state.status) {
@@ -762,6 +848,10 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 					tonAddress: state.tonAddress,
 					hasKeystore: addresses.evm !== null,
 					hasSolanaKeystore: addresses.solana !== null,
+					evmReady,
+					solanaReady,
+					evmFunding: funding.evm,
+					solanaFunding: funding.solana,
 					unlocked,
 					ensureKeystores,
 					logout,
@@ -780,12 +870,16 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		addresses.solana,
 		depositTonToEvm,
 		ensureKeystores,
+		evmReady,
 		evmSend,
 		evmSignTypedData,
 		evmSwitchChain,
+		funding.evm,
+		funding.solana,
 		logout,
 		openAuthModal,
 		retry,
+		solanaReady,
 		solanaSignAndSend,
 		state,
 		unlocked,

@@ -372,8 +372,10 @@ const USER_LOCATOR_SOL = "userId:tg_424242:solana:smart";
 	check("ensure 200", r.status === 200 && r.data.wallets && r.data.wallets.evm && r.data.wallets.solana, r);
 	check("evm wallet address", r.data.wallets.evm.address === "0x" + "ab".repeat(20));
 	check("evm locator", r.data.wallets.evm.locator === USER_LOCATOR_EVM);
+	check("evm active", r.data.wallets.evm.status === "active" && !r.data.wallets.evm.funding, r.data.wallets.evm);
 	check("solana wallet address", r.data.wallets.solana.address === "So11111111111111111111111111111111111111112");
 	check("solana locator", r.data.wallets.solana.locator === USER_LOCATOR_SOL);
+	check("solana active", r.data.wallets.solana.status === "active" && !r.data.wallets.solana.funding, r.data.wallets.solana);
 
 	const creates = cm.requests.filter((q) => q.method === "POST" && q.path === "");
 	check("two wallets created", creates.length === 2);
@@ -445,6 +447,93 @@ const USER_LOCATOR_SOL = "userId:tg_424242:solana:smart";
 	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
 	globalThis.fetch = realFetch;
 	check("register 400 → 502 crossmint_error", r.status === 502 && r.data.error === "crossmint_error", r);
+}
+
+// --- ensure wallets: register 422 insufficient fee → 200 with solana needs_funding, then retry after top-up ---
+{
+	resetCm();
+	const realFetch = globalThis.fetch;
+	let feeRejected = false;
+	let blockFee = true;
+	globalThis.fetch = async (url, init) => {
+		if (String(url).endsWith("/signers") && init.method === "POST" && String(url).includes(USER_LOCATOR_SOL) && blockFee) {
+			feeRejected = true;
+			return jsonRes(
+				{ error: "unprocessable", message: "Insufficient USDC balance to cover transaction fees. Required: 0.000955 USDC, available: 0.000000 USDC." },
+				422,
+			);
+		}
+		return realFetch(url, init);
+	};
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	let retry;
+	if (feeRejected) {
+		check("register insufficient fee → 200", r.status === 200, r);
+		check("solana needs_funding with address", r.data.wallets.solana.status === "needs_funding" && r.data.wallets.solana.address === "So11111111111111111111111111111111111111112", r.data.wallets.solana);
+		check("solana funding asset + amount", r.data.wallets.solana.funding && r.data.wallets.solana.funding.asset === "USDC" && r.data.wallets.solana.funding.amount === "0.05", r.data.wallets.solana.funding);
+		check("evm stays active while solana needs funding", r.data.wallets.evm.status === "active", r.data.wallets.evm);
+		// user tops up: registration now succeeds and the wallet becomes active
+		blockFee = false;
+		retry = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+		check("after top-up retry → solana active", retry.status === 200 && retry.data.wallets.solana.status === "active" && !retry.data.wallets.solana.funding, retry);
+		check("after top-up evm still active", retry.data.wallets.evm.status === "active", retry.data.wallets.evm);
+	}
+	globalThis.fetch = realFetch;
+	check("register insufficient fee path exercised", feeRejected);
+}
+
+// --- ensure wallets: approve 422 insufficient fee → needs_funding with asset parsed from Crossmint message ---
+{
+	resetCm();
+	const realFetch = globalThis.fetch;
+	let feeRejected = false;
+	let blockFee = true;
+	globalThis.fetch = async (url, init) => {
+		if (String(url).includes(USER_LOCATOR_SOL) && url.endsWith("/approvals") && init.method === "POST" && blockFee) {
+			feeRejected = true;
+			return jsonRes(
+				{ error: "unprocessable", message: "Insufficient SOL balance to cover transaction fees. Required: 0.0001 SOL, available: 0.000000 SOL." },
+				422,
+			);
+		}
+		return realFetch(url, init);
+	};
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	if (feeRejected) {
+		check("approve insufficient fee → 200 solana needs_funding", r.status === 200 && r.data.wallets.solana.status === "needs_funding", r);
+		check("approve funding asset parsed from message", r.data.wallets.solana.funding && r.data.wallets.solana.funding.asset === "SOL" && r.data.wallets.solana.funding.amount === "0.05", r.data.wallets.solana.funding);
+		blockFee = false;
+		const retry = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+		check("approve after top-up retry → solana active", retry.status === 200 && retry.data.wallets.solana.status === "active", retry);
+	}
+	globalThis.fetch = realFetch;
+	check("approve insufficient fee path exercised", feeRejected);
+}
+
+// --- ensure wallets: funding amount/asset overridable via env ---
+{
+	resetCm();
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = async (url, init) => {
+		if (String(url).endsWith("/signers") && init.method === "POST" && String(url).includes(USER_LOCATOR_SOL)) {
+			return jsonRes(
+				{ error: "unprocessable", message: "Insufficient SOL balance to cover transaction fees. Required: 0.0001 SOL, available: 0.000000 SOL." },
+				422,
+			);
+		}
+		return realFetch(url, init);
+	};
+	const r = await worker.fetch(
+		new Request("https://auth.resu.finance/auth/v1/wallets/ensure", {
+			method: "POST",
+			headers: { "content-type": "application/json", Origin: "https://tg.resu.finance" },
+			body: JSON.stringify({ initData: validInitData(), deviceSigner: device }),
+		}),
+		{ ...env, WALLET_FUNDING_AMOUNT: "0.1", WALLET_FUNDING_ASSET_SOLANA: "SOL" },
+	);
+	const body = await r.json();
+	globalThis.fetch = realFetch;
+	check("funding env override applies", r.status === 200 && body.wallets.solana.funding && body.wallets.solana.funding.amount === "0.1" && body.wallets.solana.funding.asset === "SOL", body.wallets?.solana);
 }
 
 // --- ensure wallets: 401 from Crossmint → crossmint_auth_error ---

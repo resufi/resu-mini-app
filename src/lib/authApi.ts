@@ -14,10 +14,26 @@ export type AuthSession = {
 	user: AuthUser;
 };
 
+/** What the user has to send to a wallet that cannot pay its own network fee yet. */
+export type WalletFunding = {
+	/** Fee token required on this chain, e.g. "USDC" on Solana or "ETH" on EVM. */
+	asset: string;
+	/** Suggested top-up amount in human units, e.g. "0.05". */
+	amount: string;
+};
+
 export type WalletInfo = {
 	chainType: "evm" | "solana";
 	address: string;
 	locator: string;
+	/**
+	 * "active": the device signer is enabled and the wallet can sign.
+	 * "needs_funding": the wallet exists and can receive funds, but activation
+	 * waits until the wallet holds the network fee token.
+	 * Older workers omit this field; treat it as "active".
+	 */
+	status?: "active" | "needs_funding";
+	funding?: WalletFunding;
 };
 
 export type EnsureWalletsResult = {

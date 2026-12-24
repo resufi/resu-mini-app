@@ -49,6 +49,7 @@ import { useTrackerOnMount } from "./hooks/useTrackerOnMount.ts";
 import { useTrackPageTime } from "./hooks/useTrackPageTime.ts";
 import { useAnalyticsUser } from "./hooks/useAnalyticsUser.ts";
 import { t } from "./i18n/index.ts";
+import type { WalletFunding } from "./lib/authApi.ts";
 
 const APP_OPENED = { event_type: "App page opened" };
 
@@ -379,16 +380,25 @@ function EvmActions({
 }) {
 	const auth = useWalletAuthContext();
 	if (auth.status !== "authorized") return <ConnectExplainer />;
-	if (!auth.evmAddress)
-		return (
-			<KeyCard
-				title={t("Create your EVM wallet")}
-				text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
-				action={t("Create EVM wallet")}
-				onClick={auth.ensureKeystores}
-			/>
-		);
-	if (!auth.unlocked)
+	if (!auth.evmReady) {
+		if (auth.evmFunding && auth.evmAddress)
+			return (
+				<FundingCard
+					chain="EVM"
+					address={auth.evmAddress}
+					funding={auth.evmFunding}
+					onCheck={auth.ensureKeystores}
+				/>
+			);
+		if (!auth.evmAddress)
+			return (
+				<KeyCard
+					title={t("Create your EVM wallet")}
+					text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
+					action={t("Create EVM wallet")}
+					onClick={auth.ensureKeystores}
+				/>
+			);
 		return (
 			<KeyCard
 				title={t("Finish setting up your wallet")}
@@ -397,6 +407,7 @@ function EvmActions({
 				onClick={auth.ensureKeystores}
 			/>
 		);
+	}
 	return (
 		<>
 			{data ? (
@@ -430,16 +441,25 @@ function SolanaActions({
 }) {
 	const auth = useWalletAuthContext();
 	if (auth.status !== "authorized") return <ConnectExplainer />;
-	if (!auth.solanaAddress)
-		return (
-			<KeyCard
-				title={t("Create your Solana wallet")}
-				text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
-				action={t("Create Solana wallet")}
-				onClick={auth.ensureKeystores}
-			/>
-		);
-	if (!auth.unlocked)
+	if (!auth.solanaReady) {
+		if (auth.solanaFunding && auth.solanaAddress)
+			return (
+				<FundingCard
+					chain="Solana"
+					address={auth.solanaAddress}
+					funding={auth.solanaFunding}
+					onCheck={auth.ensureKeystores}
+				/>
+			);
+		if (!auth.solanaAddress)
+			return (
+				<KeyCard
+					title={t("Create your Solana wallet")}
+					text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
+					action={t("Create Solana wallet")}
+					onClick={auth.ensureKeystores}
+				/>
+			);
 		return (
 			<KeyCard
 				title={t("Finish setting up your wallet")}
@@ -448,6 +468,7 @@ function SolanaActions({
 				onClick={auth.ensureKeystores}
 			/>
 		);
+	}
 	if (!data || !solana.address) return <FormSkeleton />;
 	return (
 		<SolanaPanel
@@ -460,6 +481,60 @@ function SolanaActions({
 			wallet={solana}
 			onDone={onDone}
 		/>
+	);
+}
+
+const FUNDING_CHECK_INTERVAL_MS = 6000;
+
+function FundingCard({
+	chain,
+	address,
+	funding,
+	onCheck,
+}: {
+	chain: string;
+	address: string;
+	funding: WalletFunding;
+	onCheck: () => void;
+}) {
+	const [copied, setCopied] = useState(false);
+	useEffect(() => {
+		const id = window.setInterval(() => onCheck(), FUNDING_CHECK_INTERVAL_MS);
+		return () => window.clearInterval(id);
+	}, [onCheck]);
+
+	const copyAddress = async () => {
+		try {
+			await navigator.clipboard.writeText(address);
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// Clipboard may be unavailable; the address stays on screen.
+		}
+	};
+
+	return (
+		<section className={css.gate}>
+			<h2 className={css.gateTitle}>{t("Top up your wallet to use this transfer")}</h2>
+			<p className={css.gateText}>
+				{t(
+					"Send at least {amount} {asset} to your {chain} wallet to activate it. You can also send your deposit to the same address.",
+					{ amount: funding.amount, asset: funding.asset, chain },
+				)}
+			</p>
+			<div className={css.fundAddressRow}>
+				<code className={css.fundAddress}>{address}</code>
+				<button type="button" className={css.fundCopy} onClick={() => void copyAddress()}>
+					{copied ? t("Copied") : t("Copy address")}
+				</button>
+			</div>
+			<p className={css.gateText}>
+				{t("We check automatically once the top-up arrives.")}
+			</p>
+			<button type="button" className={css.gateBtn} onClick={onCheck}>
+				{t("I topped up — check")}
+			</button>
+		</section>
 	);
 }
 

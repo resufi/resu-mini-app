@@ -152,7 +152,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 	}
 
 	return (
-		<section className={`${css.card} ${css.wide}`} aria-label={t("Wallets")}>
+		<section className={`${css.card} ${css.wide}`} aria-label={t("Wallets")} data-tour="wallets">
 			<header className={css.cardHead}>
 				<h2 className={css.cardTitle}>{t("Wallets")}</h2>
 				<span className={`${css.count} num`}>

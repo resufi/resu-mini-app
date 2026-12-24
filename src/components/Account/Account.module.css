@@ -76,11 +76,12 @@
 	text-decoration: none;
 }
 
-/* The account header has only the logo and the back button, so keep them
-   together instead of pushing the button to the far edge across a wide gap. */
-.topbar {
+/* The account header is a compact toolbar, so keep the controls next to the
+   logo and tighten the space before the Account card. */
+.topbar.topbar {
 	justify-content: flex-start;
 	gap: var(--s3);
+	margin-bottom: var(--s3);
 }
 
 .profile {

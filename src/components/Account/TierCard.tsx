@@ -119,7 +119,7 @@ export function TierCard({
 			: "-";
 
 	return (
-		<section className={`${css.card} ${css.profile} ${css.wide}`} aria-label={t("Account")}>
+		<section className={`${css.card} ${css.profile} ${css.wide}`} aria-label={t("Account")} data-tour="account">
 			<div className={css.profileHead}>
 				<div className={css.who}>
 					<AccountName key={address ?? "none"} address={address} />

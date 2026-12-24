@@ -422,5 +422,12 @@
 	"Swapped to {token} on {chain} via Omniston. Confirm the transfer in your TON wallet.": "Через Omniston обменивается на {token} в сети {chain}. Подтвердите перевод в TON-кошельке.",
 	"Min ${min} · arrives within a few minutes": "Мин. ${min} · приходит за несколько минут",
 	"Send USDC (SPL) and a little SOL for fees to this address, then deposit into a tranche on the Solana pool.": "Отправьте USDC (SPL) и немного SOL на газ на этот адрес, затем внесите депозит в транш пула Solana.",
-	"Balance on Solana": "Баланс в Solana"
+	"Balance on Solana": "Баланс в Solana",
+	"Your wallets": "Ваши кошельки",
+	"Your name, the addresses you are signed in with, total balance, points and tier. Tap the pencil to rename the account.": "Ваше имя, адреса, через которые вы вошли, общий баланс, поинты и уровень. Нажмите на карандаш, чтобы переименовать аккаунт.",
+	"Top up in USDT on TON or another chain and it arrives in your EVM or Solana wallet; withdraw sends funds back the same way.": "Пополните в USDT на TON или другой сети — средства придут на ваш EVM- или Solana-кошелёк; вывод отправляет средства тем же путём.",
+	"Keep All pools for a combined view, or pick one pool to see only its positions and charts.": "Оставьте «Все пулы» для общего обзора или выберите один пул, чтобы видеть только его позиции и графики.",
+	"How the value of your deposits changed over time, split by risk tier: protected, balanced and aggressive.": "Как менялась стоимость ваших депозитов со временем, с разбивкой по уровню риска: защитный, сбалансированный и агрессивный.",
+	"TON, EVM and Solana addresses created for you. Copy one to top it up or to check it in a block explorer.": "Адреса TON, EVM и Solana, созданные для вас. Скопируйте любой, чтобы пополнить его или проверить в блок-обозревателе.",
+	"Points are credited for deposits and grow over time; higher tiers earn faster.": "Поинты начисляются за депозиты и растут со временем; на более высоких уровнях — быстрее."
 }

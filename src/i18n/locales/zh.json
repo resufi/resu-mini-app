@@ -305,5 +305,13 @@
 	"Min ${min} · arrives within a few minutes": "最低 ${min} · 几分钟内到账",
 	"Your Solana wallet": "你的 Solana 钱包",
 	"Send USDC (SPL) and a little SOL for fees to this address, then deposit into a tranche on the Solana pool.": "向此地址发送 USDC (SPL) 和少量 SOL 作为手续费，然后在 Solana 池的档位中入金。",
-	"Balance on Solana": "Solana 余额"
+	"Balance on Solana": "Solana 余额",
+	"Your wallets": "你的钱包",
+	"Deposit and withdraw": "充值与提现",
+	"Your name, the addresses you are signed in with, total balance, points and tier. Tap the pencil to rename the account.": "你的名字、登录使用的地址、总余额、积分和等级。点击铅笔即可重命名账户。",
+	"Top up in USDT on TON or another chain and it arrives in your EVM or Solana wallet; withdraw sends funds back the same way.": "在 TON 或其他链上充值 USDT，资金会到达你的 EVM 或 Solana 钱包；提现会以同样方式将资金退回。",
+	"Keep All pools for a combined view, or pick one pool to see only its positions and charts.": "保持“全部资金池”查看合并视图，或选择单个资金池只看其持仓和图表。",
+	"How the value of your deposits changed over time, split by risk tier: protected, balanced and aggressive.": "你的存款价值随时间的变化，按风险等级划分：保护型、平衡型和进取型。",
+	"TON, EVM and Solana addresses created for you. Copy one to top it up or to check it in a block explorer.": "为你创建的 TON、EVM 和 Solana 地址。复制其中一个即可充值，或在区块浏览器中查看。",
+	"Points are credited for deposits and grow over time; higher tiers earn faster.": "积分根据存款发放并随时间增长；等级越高增长越快。"
 }

@@ -55,6 +55,63 @@ const STEPS: DriveStep[] = [
 	},
 ];
 
+const ACCOUNT_STEPS: DriveStep[] = [
+	{
+		element: '[data-tour="account"]',
+		data: { pad: 8, shape: 12 },
+		popover: {
+			title: "Your account",
+			description:
+				"Your name, the addresses you are signed in with, total balance, points and tier. Tap the pencil to rename the account.",
+		},
+	},
+	{
+		element: '[data-tour="bridge"]',
+		data: { pad: 8, shape: 12 },
+		popover: {
+			title: "Deposit and withdraw",
+			description:
+				"Top up in USDT on TON or another chain and it arrives in your EVM or Solana wallet; withdraw sends funds back the same way.",
+		},
+	},
+	{
+		element: '[data-tour="pools"]',
+		data: { pad: 8, shape: 12 },
+		popover: {
+			title: "Pick a pool",
+			description:
+				"Keep All pools for a combined view, or pick one pool to see only its positions and charts.",
+		},
+	},
+	{
+		element: '[data-tour="positions"]',
+		data: { pad: 8, shape: 12 },
+		popover: {
+			title: "Your positions",
+			description:
+				"How the value of your deposits changed over time, split by risk tier: protected, balanced and aggressive.",
+		},
+	},
+	{
+		element: '[data-tour="wallets"]',
+		data: { pad: 8, shape: 12 },
+		popover: {
+			title: "Your wallets",
+			description:
+				"TON, EVM and Solana addresses created for you. Copy one to top it up or to check it in a block explorer.",
+		},
+	},
+	{
+		element: '[data-tour="points"]',
+		data: { pad: 8, shape: 12 },
+		popover: {
+			title: "Points",
+			description:
+				"Points are credited for deposits and grow over time; higher tiers earn faster.",
+		},
+	},
+];
+
 const GUTTER = 12;
 
 const DEFAULT_PAD = 0;
@@ -79,7 +136,8 @@ function remember() {
 }
 
 export function startTour(): void {
-	const steps = STEPS.map((s) => ({
+	const source = document.querySelector('[data-tour="account"]') ? ACCOUNT_STEPS : STEPS;
+	const steps = source.map((s) => ({
 		...s,
 		popover: { ...s.popover, title: t(String(s.popover?.title ?? "")), description: t(String(s.popover?.description ?? "")) },
 	})).filter(

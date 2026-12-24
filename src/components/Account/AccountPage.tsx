@@ -14,6 +14,9 @@ import { useProtocol } from "../../hooks/useProtocol.ts";
 import tour from "../TourButton/TourButton.module.css";
 import chip from "../PoolControls/PoolControls.module.css";
 import { Logo } from "../Logo/Logo.tsx";
+import { LangSwitch } from "../LangSwitch/LangSwitch.tsx";
+import { ThemeToggle } from "../ThemeToggle/ThemeToggle.tsx";
+import { TourButton } from "../TourButton/TourButton.tsx";
 import { TierCard } from "./TierCard.tsx";
 import { WalletsCard } from "./WalletsCard.tsx";
 import { BridgeActions } from "../Bridge/BridgeActions.tsx";
@@ -147,6 +150,9 @@ export function AccountPage() {
 					<span className={app.brandName}>Resu</span>
 				</a>
 				<span className={app.actions}>
+					<LangSwitch />
+					<ThemeToggle />
+					<TourButton />
 					<a className={tour.button} href={link("/")} aria-label={t("Back to app")}>
 						<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
 							<path
@@ -181,13 +187,13 @@ export function AccountPage() {
 			<div className={css.grid}>
 				<TierCard state={tier} address={primary} addresses={pointAddresses} />
 
-				<section className={`${css.card} ${css.wide}`} aria-label={t("Deposit and withdraw")}>
+				<section className={`${css.card} ${css.wide}`} aria-label={t("Deposit and withdraw")} data-tour="bridge">
 					<div className={css.bridge}>
 						<BridgeActions onGoToChain={goToBridgeChain} />
 					</div>
 				</section>
 
-				<section className={`${css.wide} ${css.poolBar}`} aria-label={t("Pools")}>
+				<section className={`${css.wide} ${css.poolBar}`} aria-label={t("Pools")} data-tour="pools">
 					<div className={css.poolBarHead}>
 						<h2 className={css.cardTitle}>{t("Pools")}</h2>
 						<PalettePicker />
@@ -229,7 +235,7 @@ export function AccountPage() {
 						</div>
 				</section>
 
-				<section className={`${css.card} ${css.wide}`}>
+				<section className={`${css.card} ${css.wide}`} data-tour="positions">
 					<h2 className={css.cardTitle}>{t("Your positions")} · {all ? t("All pools") : pool.label}</h2>
 					<Suspense fallback={<PositionsSkeleton />}>
 						<PositionsChart
@@ -261,7 +267,7 @@ export function AccountPage() {
 
 				<WalletsCard ton={liveTon} solana={solanaAddress} evm={evm} />
 
-				<section className={`${css.card} ${css.wide}`}>
+				<section className={`${css.card} ${css.wide}`} data-tour="points">
 					<PointsPanel addresses={pointAddresses} />
 				</section>
 			</div>

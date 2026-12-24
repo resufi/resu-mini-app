@@ -53,6 +53,11 @@ const SIGNER_STUCK_GRACE_MS = 1_000;
 const SIGNER_STUCK_POLL_INTERVAL_MS = 400;
 const SIGNER_OP_MAX_ATTEMPTS = 3;
 const CROSSMINT_ALREADY_APPROVED = "Already has the required number of approvals";
+// Crossmint caps combined admin + delegated signers per wallet (16). When a
+// new device key hits the cap, stale delegated device signers are removed.
+const SIGNER_LIMIT_REMOVAL_POLL_INTERVAL_MS = 1_500;
+const SIGNER_LIMIT_REMOVAL_TIMEOUT_MS = 25_000;
+const SIGNER_LIMIT_MAX_REMOVALS = 3;
 
 // ---------- small helpers ----------
 
@@ -635,6 +640,187 @@ function isFailedSignerStatus(status) {
 	return status === "failed" || status === "cancelled" || status === "rejected" || status === "expired";
 }
 
+// ---------- signer limit (eviction of stale delegated device signers) ----------
+
+function isSignerLimitFailure(res) {
+	if (!res || res.status !== 400) return false;
+	const data = res.data && typeof res.data === "object" ? res.data : null;
+	if (!data) return false;
+	if (data.code === "SIGNER_LIMIT_EXCEEDED") return true;
+	const detail = typeof data.message === "string" ? data.message : "";
+	return /at most \d+ .*signers/i.test(detail);
+}
+
+function delegatedDeviceSigners(wallet, chainType, chainKey) {
+	const list =
+		wallet && wallet.config && Array.isArray(wallet.config.delegatedSigners) ? wallet.config.delegatedSigners : [];
+	const out = [];
+	for (const item of list) {
+		if (!item || typeof item !== "object") continue;
+		const inner = item.signer && typeof item.signer === "object" && !Array.isArray(item.signer) ? item.signer : item;
+		if (inner.type !== "device") continue;
+		const locator =
+			typeof inner.locator === "string" && inner.locator
+				? inner.locator
+				: typeof item.locator === "string" && item.locator
+					? item.locator
+					: null;
+		if (!locator) continue;
+		out.push({ locator, status: signerStatus(item, chainType, chainKey) });
+	}
+	return out;
+}
+
+// Lower rank = removed first: failed registrations, then pending/stuck ones,
+// then active signers (last resort; list order is treated as oldest-first).
+function signerRemovalRank(status) {
+	if (isFailedSignerStatus(status)) return 0;
+	if (isApprovedSignerStatus(status)) return 2;
+	return 1;
+}
+
+async function cmRemoveSigner(env, walletLocator, signerLocator, serverSigner, chainType) {
+	const params = new URLSearchParams();
+	const chainKey = chainKeyFor(chainType);
+	if (chainKey) params.set("chain", chainKey);
+	params.set("approver", serverSigner.locator);
+	const path = `${WALLET_API_PATH}/${walletLocator}/signers/${encodeURIComponent(signerLocator)}?${params.toString()}`;
+	const res = await cmRequest(env, "DELETE", path);
+	if (res.ok) {
+		const id = res.data && typeof res.data === "object" && typeof res.data.id === "string" ? res.data.id : null;
+		return { ok: true, id };
+	}
+	if (res.status === 404) return { ok: true, id: null, gone: true };
+	return { ok: false, res };
+}
+
+// Approves a removal transaction with the server signer and waits until it
+// settles. Returns "success" | "failed" | "gone" | "timeout".
+async function approveAndWaitTransaction(env, { chainType, walletLocator, txId, serverSigner }) {
+	const txPath = `${WALLET_API_PATH}/${walletLocator}/transactions/${encodeURIComponent(txId)}`;
+	const deadline = Date.now() + SIGNER_LIMIT_REMOVAL_TIMEOUT_MS;
+	let submitted = false;
+	for (;;) {
+		const res = await cmRequest(env, "GET", txPath);
+		if (res.status === 404) return "gone";
+		if (!res.ok) {
+			console.error(
+				"crossmint getTransaction failed",
+				`[${chainType}]`,
+				res.status,
+				res.data && typeof res.data === "object" && typeof res.data.message === "string"
+					? res.data.message.slice(0, 300)
+					: "",
+			);
+			return "failed";
+		}
+		const tx = res.data && typeof res.data === "object" ? res.data : {};
+		const status = typeof tx.status === "string" ? tx.status : "";
+		if (isApprovedSignerStatus(status) || status === "completed") return "success";
+		if (isFailedSignerStatus(status)) return "failed";
+
+		const pending = tx.approvals && Array.isArray(tx.approvals.pending) ? tx.approvals.pending : [];
+		const mine = pending.filter(
+			(entry) =>
+				entry &&
+				entry.signer &&
+				sameSigner(entry.signer.locator, serverSigner.locator, chainType) &&
+				typeof entry.message === "string" &&
+				entry.message,
+		);
+		if (!submitted && mine.length > 0) {
+			const approvals = mine.map((entry) => ({
+				signature: signApprovalMessage(chainType, serverSigner.keyBytes, entry.message),
+				signer: entry.signer.locator,
+			}));
+			const ar = await cmRequest(env, "POST", `${txPath}/approvals`, { approvals });
+			const alreadyApproved =
+				ar.status === 422 &&
+				ar.data &&
+				typeof ar.data === "object" &&
+				ar.data.message === CROSSMINT_ALREADY_APPROVED;
+			if (!ar.ok && !alreadyApproved) {
+				console.error(
+					"crossmint approve removal failed",
+					`[${chainType}]`,
+					ar.status,
+					ar.data && typeof ar.data === "object" && typeof ar.data.message === "string"
+						? ar.data.message.slice(0, 300)
+						: "",
+				);
+				return "failed";
+			}
+			submitted = true;
+		}
+		if (Date.now() >= deadline) return "timeout";
+		await delay(SIGNER_LIMIT_REMOVAL_POLL_INTERVAL_MS);
+	}
+}
+
+// Removes delegated device signers (other than the one being registered) until
+// at least one signer is freed. Returns the number of removed signers.
+async function evictDelegatedSigners(env, { chainType, chainKey, walletLocator, deviceLocator, serverSigner }) {
+	const tried = new Set([normalizeSignerLocator(deviceLocator, chainType)]);
+	let removed = 0;
+	for (let attempt = 0; attempt < SIGNER_LIMIT_MAX_REMOVALS; attempt++) {
+		let wallet;
+		try {
+			wallet = await cmGetWallet(env, walletLocator, chainType);
+		} catch (error) {
+			console.warn(
+				`signer limit [${chainType}]: could not read wallet for cleanup: ${error instanceof Error ? error.message : "error"}`,
+			);
+			return removed;
+		}
+		if (!wallet) return removed;
+		const candidate = delegatedDeviceSigners(wallet, chainType, chainKey)
+			.map((signer, index) => ({ ...signer, index }))
+			.filter((signer) => !tried.has(normalizeSignerLocator(signer.locator, chainType)))
+			.sort((a, b) => signerRemovalRank(a.status) - signerRemovalRank(b.status) || a.index - b.index)[0];
+		if (!candidate) return removed;
+		tried.add(normalizeSignerLocator(candidate.locator, chainType));
+
+		let removal;
+		try {
+			removal = await cmRemoveSigner(env, walletLocator, candidate.locator, serverSigner, chainType);
+		} catch (error) {
+			console.warn(
+				`signer limit [${chainType}]: remove signer request failed: ${error instanceof Error ? error.message : "error"}`,
+			);
+			return removed;
+		}
+		if (!removal.ok) {
+			const detail =
+				removal.res.data && typeof removal.res.data === "object"
+					? removal.res.data.message || removal.res.data.error
+					: null;
+			console.error(
+				"crossmint removeSigner failed",
+				`[${chainType}]`,
+				removal.res.status,
+				typeof detail === "string" ? detail.slice(0, 300) : "",
+			);
+			continue;
+		}
+		console.warn(`signer limit [${chainType}]: removing stale device signer (status=${candidate.status ?? "unknown"})`);
+		if (!removal.id) {
+			const still = await cmGetSigner(env, walletLocator, candidate.locator, chainType).catch(() => null);
+			if (!still || removal.gone) return removed + 1;
+			continue;
+		}
+		const outcome = await approveAndWaitTransaction(env, {
+			chainType,
+			walletLocator,
+			txId: removal.id,
+			serverSigner,
+		});
+		if (outcome === "success" || outcome === "gone") return removed + 1;
+		console.warn(`signer limit [${chainType}]: signer removal ${outcome}`);
+		if (outcome === "timeout") return removed;
+	}
+	return removed;
+}
+
 // ---------- wallet setup flows ----------
 
 async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, name }) {
@@ -674,17 +860,44 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	// afterwards: if it still needs approval, wait for it instead of bailing out.
 	let fresh = created;
 	if (!signerData) {
-		const reg = await cmRegisterSigner(env, walletLocator, registerSignerBody(chainType, deviceSigner));
-		if (!reg.error) {
-			signerData = reg.data;
-			fresh = true;
-		} else {
-			// Possibly registered concurrently — re-read before giving up.
-			signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
-			if (!signerData) {
-				const fee = insufficientFeeError(env, reg.res, chainType);
-				if (fee) return needsFundingWallet(chainType, wallet, walletLocator, fee.extra.funding);
-				throw crossmintFailure("registerSigner", reg.res, chainType);
+		let reg = await cmRegisterSigner(env, walletLocator, registerSignerBody(chainType, deviceSigner));
+		if (reg.error && isSignerLimitFailure(reg.res)) {
+			// The wallet is at Crossmint's signer cap (admin + delegated). Remove the
+			// stalest delegated device signer and retry registration once.
+			const evicted = await evictDelegatedSigners(env, {
+				chainType,
+				chainKey,
+				walletLocator,
+				deviceLocator,
+				serverSigner,
+			});
+			if (evicted > 0) {
+				signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
+				if (signerData) fresh = true;
+				else reg = await cmRegisterSigner(env, walletLocator, registerSignerBody(chainType, deviceSigner));
+			}
+		}
+		if (!signerData) {
+			if (!reg.error) {
+				signerData = reg.data;
+				fresh = true;
+			} else {
+				// Possibly registered concurrently — re-read before giving up.
+				signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
+				if (!signerData) {
+					const fee = insufficientFeeError(env, reg.res, chainType);
+					if (fee) return needsFundingWallet(chainType, wallet, walletLocator, fee.extra.funding);
+					if (isSignerLimitFailure(reg.res)) {
+						console.error(`signer limit [${chainType}]: wallet still at signer cap after cleanup`);
+						throw new HttpError(
+							502,
+							"wallet_signer_limit",
+							"This wallet has reached its device key limit. Please contact support.",
+							{ retryable: false },
+						);
+					}
+					throw crossmintFailure("registerSigner", reg.res, chainType);
+				}
 			}
 		}
 	}

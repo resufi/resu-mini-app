@@ -96,6 +96,10 @@ const cm = {
 	failApprovalsStatus: null,
 	registerReturnsPending: true,
 	createWalletSignerPending: false,
+	// signer cap (combined admin + delegated); null = unlimited
+	signerLimit: null,
+	// status the removal transaction settles to after approval
+	removeTxStatus: "success",
 	// approval signature checks
 	signatureChecks: [],
 };
@@ -110,6 +114,8 @@ function resetCm() {
 	cm.failApprovalsStatus = null;
 	cm.registerReturnsPending = true;
 	cm.createWalletSignerPending = false;
+	cm.signerLimit = null;
+	cm.removeTxStatus = "success";
 	cm.signatureChecks.length = 0;
 }
 
@@ -158,8 +164,26 @@ function registerState(chainType, walletLocator, device) {
 }
 
 function finalizeOp(chainType, op) {
+	if (op.remove) {
+		op.status = op.remove.settleStatus;
+		op.approvals = { pending: [] };
+		if (op.remove.settleStatus !== "failed") {
+			const wallet = cm.wallets.get(op.remove.walletLocator);
+			if (wallet && wallet.config && Array.isArray(wallet.config.delegatedSigners)) {
+				wallet.config.delegatedSigners = wallet.config.delegatedSigners.filter(
+					(s) => (s.signer || s).locator !== op.remove.locator,
+				);
+			}
+			cm.signers.delete(`${op.remove.walletLocator}|${op.remove.locator}`);
+		}
+		return;
+	}
 	op.status = "success";
 	op.approvals = { pending: [] };
+}
+
+function fakeDeviceLocator(i) {
+	return "device:" + Buffer.concat([Buffer.from([4]), Buffer.alloc(64, i + 1)]).toString("base64");
 }
 
 function jsonRes(data, status = 200) {
@@ -173,8 +197,11 @@ globalThis.fetch = async (url, init = {}) => {
 
 	const method = init.method || "GET";
 	const body = init.body ? JSON.parse(init.body) : undefined;
-	const path = u.slice(prefix.length);
-	cm.requests.push({ method, path, body, headers: init.headers });
+	const rawPath = u.slice(prefix.length);
+	const qIndex = rawPath.indexOf("?");
+	const path = qIndex >= 0 ? rawPath.slice(0, qIndex) : rawPath;
+	const query = Object.fromEntries(new URLSearchParams(qIndex >= 0 ? rawPath.slice(qIndex + 1) : ""));
+	cm.requests.push({ method, path, query, body, headers: init.headers });
 
 	const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
 
@@ -204,18 +231,59 @@ globalThis.fetch = async (url, init = {}) => {
 
 	// /{locator}/signers
 	if (parts[1] === "signers" && parts.length === 2 && method === "POST") {
+		const delegated = wallet.config && Array.isArray(wallet.config.delegatedSigners) ? wallet.config.delegatedSigners : [];
+		if (cm.signerLimit != null && 1 + delegated.length >= cm.signerLimit) {
+			return jsonRes(
+				{
+					error: "bad_request",
+					code: "SIGNER_LIMIT_EXCEEDED",
+					message: `A wallet supports at most ${cm.signerLimit} combined admin and delegated signers, got ${2 + delegated.length}. Contact sales if you need more.`,
+				},
+				400,
+			);
+		}
 		const loc = deviceLocator(body.signer.publicKey);
 		const key = `${walletLocator}|${loc}`;
 		const existing = cm.signers.get(key);
 		if (existing) return jsonRes({ error: "already exists" }, 409);
 		const state = registerState(wallet.chainType, walletLocator, body.signer);
 		cm.signers.set(key, state);
+		if (wallet.config && Array.isArray(wallet.config.delegatedSigners)) {
+			wallet.config.delegatedSigners.push({ type: "device", locator: loc, publicKey: body.signer.publicKey });
+		}
 		return jsonRes(state, 201);
 	}
 	if (parts[1] === "signers" && parts.length === 3 && method === "GET") {
 		const state = cm.signers.get(`${walletLocator}|${parts[2]}`);
 		if (!state) return jsonRes({ error: "not found" }, 404);
 		return jsonRes(state);
+	}
+	if (parts[1] === "signers" && parts.length === 3 && method === "DELETE") {
+		const loc = parts[2];
+		const delegated = wallet.config && Array.isArray(wallet.config.delegatedSigners) ? wallet.config.delegatedSigners : [];
+		const present = delegated.some((s) => (s.signer || s).locator === loc);
+		if (!present) return jsonRes({ error: "not found", message: "Signer not found" }, 404);
+		const approver = query.approver;
+		if (!approver) return jsonRes({ error: "bad request", message: "approver required" }, 400);
+		if (wallet.chainType === "evm" && query.chain !== "base") {
+			return jsonRes({ error: "bad request", message: "chain required" }, 400);
+		}
+		const id = `tx_${++cm.seq}`;
+		const op = {
+			id,
+			status: "pending",
+			approvals: {
+				pending: [
+					{
+						signer: { locator: approver },
+						message: wallet.chainType === "evm" ? "0xbeef" : bs58.encode(Buffer.from("remove-signer")),
+					},
+				],
+			},
+			remove: { walletLocator, locator: loc, settleStatus: cm.removeTxStatus },
+		};
+		cm.ops.set(`${walletLocator}|${id}`, op);
+		return jsonRes({ id }, 201);
 	}
 
 	// /{locator}/{transactions|signatures}/{id}
@@ -455,6 +523,128 @@ const USER_LOCATOR_SOL = "userId:tg_424242:solana:smart";
 	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
 	globalThis.fetch = realFetch;
 	check("register 400 → 502 crossmint_error", r.status === 502 && r.data.error === "crossmint_error", r);
+}
+
+// --- ensure wallets: signer cap → evicts stale delegated device signer and retries registration ---
+{
+	resetCm();
+	cm.signerLimit = 16;
+	const stale = fakeDeviceLocator(0);
+	const delegated = [{ type: "device", locator: stale, chains: { base: { status: "failed" } } }];
+	for (let i = 1; i < 15; i++) {
+		delegated.push({
+			type: "device",
+			locator: fakeDeviceLocator(i),
+			chains: { base: { status: i === 1 ? "pending" : "success" } },
+		});
+	}
+	cm.wallets.set(USER_LOCATOR_EVM, {
+		address: "0x" + "ab".repeat(20),
+		chainType: "evm",
+		type: "smart",
+		owner: "userId:tg_424242",
+		config: { adminSigner: { type: "server", address: EVM_SERVER.address }, delegatedSigners: delegated },
+	});
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check(
+		"signer cap: evicts stale signer and registers new key",
+		r.status === 200 && r.data.wallets.evm.status === "active" && r.data.wallets.solana.status === "active",
+		r,
+	);
+	const deletes = cm.requests.filter((q) => q.method === "DELETE");
+	check(
+		"signer cap: exactly one signer removed (the failed one)",
+		deletes.length === 1 && decodeURIComponent(deletes[0].path).endsWith(`/${USER_LOCATOR_EVM}/signers/${stale}`),
+		deletes.map((q) => q.path),
+	);
+	check(
+		"signer cap: delete carries chain=base and server approver",
+		deletes[0] && deletes[0].query.chain === "base" && deletes[0].query.approver === EVM_SERVER_LOCATOR,
+		deletes[0]?.query,
+	);
+	const regs = cm.requests.filter((q) => q.method === "POST" && q.path === `/${USER_LOCATOR_EVM}/signers`);
+	check("signer cap: registration retried after eviction", regs.length === 2, regs.length);
+	const remaining = cm.wallets.get(USER_LOCATOR_EVM).config.delegatedSigners;
+	check(
+		"signer cap: evicted signer gone, new device present, still 15",
+		remaining.length === 15 && !remaining.some((s) => s.locator === stale) && remaining.some((s) => s.locator === DEVICE_LOCATOR),
+		remaining.map((s) => s.locator),
+	);
+	check("signer cap: removal approval signed by server", cm.signatureChecks.some((c) => c.chainType === "evm" && c.sigOk));
+}
+
+// --- ensure wallets: solana signer cap → evicts failed device signer, delete without chain param ---
+{
+	resetCm();
+	cm.signerLimit = 16;
+	const stale = fakeDeviceLocator(3);
+	const delegated = [];
+	for (let i = 0; i < 15; i++) {
+		delegated.push({ type: "device", locator: fakeDeviceLocator(i), status: i === 3 ? "cancelled" : "success" });
+	}
+	cm.wallets.set(USER_LOCATOR_SOL, {
+		address: "So11111111111111111111111111111111111111112",
+		chainType: "solana",
+		type: "smart",
+		owner: "userId:tg_424242",
+		config: { adminSigner: { type: "server", address: SOL_SERVER.address }, delegatedSigners: delegated },
+	});
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check(
+		"solana signer cap: evicts failed signer and registers",
+		r.status === 200 && r.data.wallets.solana.status === "active" && r.data.wallets.evm.status === "active",
+		r,
+	);
+	const del = cm.requests.find((q) => q.method === "DELETE");
+	check(
+		"solana signer cap: delete has no chain, server approver, right signer",
+		del &&
+			decodeURIComponent(del.path).endsWith(`/${USER_LOCATOR_SOL}/signers/${stale}`) &&
+			del.query.chain === undefined &&
+			del.query.approver === SOL_SERVER_LOCATOR,
+		del,
+	);
+	check("solana signer cap: removal approval signed by server", cm.signatureChecks.some((c) => c.chainType === "solana" && c.sigOk));
+}
+
+// --- ensure wallets: signer cap with failing removals → wallet_signer_limit (no pointless retries) ---
+{
+	resetCm();
+	cm.signerLimit = 16;
+	cm.removeTxStatus = "failed";
+	const delegated = [];
+	for (let i = 0; i < 15; i++) {
+		delegated.push({ type: "device", locator: fakeDeviceLocator(i), chains: { base: { status: "pending" } } });
+	}
+	cm.wallets.set(USER_LOCATOR_EVM, {
+		address: "0x" + "ab".repeat(20),
+		chainType: "evm",
+		type: "smart",
+		owner: "userId:tg_424242",
+		config: { adminSigner: { type: "server", address: EVM_SERVER.address }, delegatedSigners: delegated },
+	});
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check(
+		"failed removals → 502 wallet_signer_limit non-retryable",
+		r.status === 502 && r.data.error === "wallet_signer_limit" && r.data.retryable === false,
+		r,
+	);
+	const deletes = cm.requests.filter((q) => q.method === "DELETE");
+	check("failed removals: tries 3 candidates", deletes.length === 3, deletes.length);
+	check(
+		"failed removals: new key registered only once",
+		cm.requests.filter((q) => q.method === "POST" && q.path === `/${USER_LOCATOR_EVM}/signers`).length === 1,
+	);
+	check("failed removals: wallet still at cap in mock", cm.wallets.get(USER_LOCATOR_EVM).config.delegatedSigners.length === 15);
+}
+
+// --- ensure wallets: signer cap with no removable candidates → wallet_signer_limit ---
+{
+	resetCm();
+	cm.signerLimit = 1;
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check("cap with no removable signers → 502 wallet_signer_limit", r.status === 502 && r.data.error === "wallet_signer_limit", r);
+	check("cap with no removable signers: no DELETE attempted", cm.requests.every((q) => q.method !== "DELETE"));
 }
 
 // --- ensure wallets: register 422 insufficient fee → 200 with solana needs_funding, then retry after top-up ---

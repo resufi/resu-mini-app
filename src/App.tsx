@@ -308,15 +308,6 @@ export default function App() {
 	const showForm =
 		gate === null && live !== null && (!isEvm || !!evm.address) && (!isSolana || !!solana.address);
 
-	const headline =
-		tab === "deposit"
-			? rateStr
-				? t("Earn {rate} on {asset}", { rate: rateStr, asset: pool.asset })
-				: t("Deposit {asset}", { asset: pool.asset })
-			: wPos && wValue > 0n
-				? t("Your {value} {asset} deposit", { value: fmtAmount(wValue, 2, wDec), asset: wSymbol })
-				: t("Withdraw {asset}", { asset: wSymbol });
-
 	const curStatus = tab === "deposit" ? status : wStatus;
 	const symbol = curStatus?.symbol ?? (tab === "deposit" ? pool.asset : wSymbol);
 	const raw = tab === "deposit" ? rawDeposit : rawWithdraw;
@@ -527,8 +518,6 @@ export default function App() {
 					<NetworkControls />
 				</span>
 			</header>
-
-			<h1 className={css.headline}>{headline}</h1>
 
 			<div className={css.tier}>
 				<DepositedTotal

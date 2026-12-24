@@ -34,9 +34,9 @@ const TOKEN_BRAND: Record<string, TokenBrand> = {
 	aprMON: { src: aprmonLogo, bg: "#7b4ff2" },
 	cbBTC: { src: cbbtcLogo, bg: "#ffffff" },
 	SPY: { src: spyLogo, bg: "#00e8a2" },
-	WETH: { src: wethLogo, bg: "#ffffff", contain: true },
+	WETH: { src: wethLogo, bg: "transparent" },
 	// waETH is Aave's wrapped WETH: WETH logo plus the Aave mark.
-	waETH: { src: wethLogo, bg: "#ffffff", contain: true, tag: aaveLogo },
+	waETH: { src: wethLogo, bg: "transparent", tag: aaveLogo },
 	MSFT: { src: msftLogo, bg: "#ffffff" },
 	NVDA: { src: nvdaLogo, bg: "#76b900" },
 };

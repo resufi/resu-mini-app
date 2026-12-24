@@ -31,21 +31,6 @@
 	padding: 1px 5px;
 }
 
-.headline {
-	font-size: 26px;
-	line-height: 1.2;
-	letter-spacing: -0.02em;
-	font-weight: 600;
-	margin: 0 0 18px;
-	text-wrap: balance;
-}
-
-@media (max-width: 560px) {
-	.headline {
-		font-size: 23px;
-	}
-}
-
 .actions {
 	display: inline-flex;
 	align-items: center;

@@ -100,11 +100,12 @@
 	border-radius: 12px;
 	cursor: pointer;
 	text-align: center;
-	transition: border-color 120ms ease;
+	transition: border-color 120ms ease, background 120ms ease;
 }
 
 .tierOn {
-	border-color: var(--hue);
+	border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+	background: color-mix(in srgb, var(--brand) 16%, var(--bg));
 }
 
 .tierName {
@@ -113,11 +114,16 @@
 }
 
 .tierRate {
-	font-family: var(--mono);
+	font-family: var(--sans);
 	font-variant-numeric: tabular-nums;
 	font-size: 15px;
 	font-weight: 600;
-	color: var(--hue);
+	letter-spacing: -0.01em;
+	color: var(--fg);
+}
+
+.tierOn .tierRate {
+	color: var(--brand-vivid);
 }
 
 .tierCap {
@@ -291,8 +297,8 @@
 		color: var(--fg);
 	}
 
-	.tier:hover {
-		border-color: color-mix(in srgb, var(--hue) 55%, var(--line));
+	.tier:not(.tierOn):hover {
+		border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
 	}
 
 	.item:not(:disabled):hover {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { hueStyle, TRANCHES } from "../../lib/config.ts";
+import { TRANCHES } from "../../lib/config.ts";
 import { CHAINS, type ChainId } from "../../lib/chains.ts";
 import { CATEGORIES, findCategory, type CategoryId } from "../../lib/categories.ts";
 import { POOLS, findPool, type Pool } from "../../lib/pools.ts";
@@ -110,7 +110,6 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 								key={id}
 								type="button"
 								className={`${css.tier} ${on ? css.tierOn : ""}`}
-								style={hueStyle(id)}
 								aria-pressed={on}
 								onClick={() => setDraft((d) => ({ ...d, tier: id }))}
 							>

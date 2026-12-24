@@ -142,7 +142,7 @@ export function DepositHero({
 							<input
 								id="hero-amount"
 								className={`${css.input} num`}
-								style={{ width: `${Math.max(raw.length, 3)}ch` }}
+								style={{ width: `${Math.max(raw.length, 1)}ch` }}
 								inputMode="decimal"
 								autoComplete="off"
 								placeholder="0"

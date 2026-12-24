@@ -76,7 +76,6 @@ check('React rendered the tree', html.length > 0);
 // skeleton stands in for the pool. So the header is checked always, and the
 // skeleton is one of the valid states below, not a screen of its own.
 const loading = html.includes('aria-busy="true"');
-check('the heading is rendered', Boolean(root.querySelector('h1')));
 {
     check('a skeleton stands in while the pool is read', !loading || html.includes('aria-busy="true"'));
     // Outside Telegram the wallet controls are our own buttons that open the

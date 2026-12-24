@@ -3,46 +3,50 @@ import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import { t } from "../../i18n/index.ts";
 import css from "./ConnectExplainer.module.css";
 
+const CROSSMINT_DOCS = "https://docs.crossmint.com/wallets/overview";
+
 /**
  * Shown in place of the deposit form before the TON wallet is connected:
- * first what Resu is and how the three tiers split losses, then the single
- * connect action. EVM and Solana wallets are created later, on demand through
- * Crossmint, so the first step stays one tap.
+ * a compact summary of the three tiers and the single connect action. EVM and
+ * Solana wallets are created later, on demand through Crossmint, so the first
+ * step stays one tap.
  */
 export function ConnectExplainer() {
 	const auth = useWalletAuthContext();
 
 	return (
 		<section className={css.card}>
-			<h2 className={css.title}>{t("Start with your TON wallet")}</h2>
-			<p className={css.lead}>
-				{t("Your TON wallet is your login. No other wallet is needed to start.")}
-			</p>
+			<div className={css.head}>
+				<h2 className={css.title}>{t("Start with your TON wallet")}</h2>
+				<p className={css.lead}>{t("Your TON wallet is your login.")}</p>
+			</div>
 
 			<ol className={css.tiers}>
 				<li className={css.tier}>
 					<span className={css.tierName}>Protected</span>
-					<span className={css.tierText}>
-						{t("Paid first and loses last. Earns the least.")}
-					</span>
+					<span className={css.tierText}>{t("Loses last")}</span>
 				</li>
 				<li className={css.tier}>
 					<span className={css.tierName}>Balanced</span>
-					<span className={css.tierText}>
-						{t("Middle of the pool: takes losses after Protected, earns more.")}
-					</span>
+					<span className={css.tierText}>{t("In the middle")}</span>
 				</li>
 				<li className={css.tier}>
 					<span className={css.tierName}>Aggressive</span>
-					<span className={css.tierText}>
-						{t("Takes the first loss and keeps the upside. Earns the most.")}
-					</span>
+					<span className={css.tierText}>{t("Loses first")}</span>
 				</li>
 			</ol>
 
-			<p className={css.small}>
-				{t("EVM and Solana wallets are created through Crossmint when you need them and restored when you open the app in Telegram with the same account. Resu never sees your keys.")}
-			</p>
+			<a
+				className={css.crossmint}
+				href={CROSSMINT_DOCS}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				<span>{t("EVM & Solana wallets")}</span>
+				<span className={css.sep} aria-hidden="true">·</span>
+				<span className={css.crossmintBrand}>{t("Powered by Crossmint")}</span>
+				<span className={css.arrow} aria-hidden="true">↗</span>
+			</a>
 
 			{auth.status === "unavailable" ? (
 				<div className={css.buttonSlot}>

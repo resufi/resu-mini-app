@@ -1,10 +1,15 @@
 .card {
 	display: grid;
 	gap: var(--s3);
-	padding: var(--s5);
+	padding: var(--s4);
 	background: var(--switch-bg);
 	border: 1px solid var(--line);
 	border-radius: 14px;
+}
+
+.head {
+	display: grid;
+	gap: 2px;
 }
 
 .title {
@@ -15,13 +20,14 @@
 
 .lead {
 	margin: 0;
-	font-size: 13px;
+	font-size: 12px;
 	color: var(--muted);
 }
 
 .tiers {
 	display: grid;
-	gap: 8px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -29,20 +35,44 @@
 
 .tier {
 	display: grid;
-	gap: 2px;
-	padding: 10px 12px;
+	gap: 1px;
+	padding: 7px 9px;
 	border: 1px solid var(--line);
-	border-radius: 12px;
+	border-radius: 10px;
 }
 
 .tierName {
-	font-size: 13px;
+	font-size: 12px;
 	font-weight: 500;
 }
 
 .tierText {
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.crossmint {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	justify-self: start;
 	font-size: 12px;
 	color: var(--muted);
+	text-decoration: none;
+}
+
+.crossmintBrand {
+	font-weight: 500;
+	color: var(--fg);
+}
+
+.sep {
+	opacity: 0.6;
+}
+
+.arrow {
+	font-size: 11px;
+	line-height: 1;
 }
 
 .small,
@@ -97,5 +127,9 @@
 @media (hover: hover) and (pointer: fine) {
 	.connect:hover:not(:disabled) {
 		opacity: 0.9;
+	}
+
+	.crossmint:hover .crossmintBrand {
+		color: var(--brand);
 	}
 }

@@ -10,11 +10,16 @@
 	"wallet.button": "Connect Wallet",
 	"Close": "Close",
 	"Sending…": "Sending…",
-	"EVM and Solana wallets are created through Crossmint when you need them and restored when you open the app in Telegram with the same account. Resu never sees your keys.": "EVM and Solana wallets are created through Crossmint when you need them and restored when you open the app in Telegram with the same account. Resu never sees your keys.",
 	"Open the app in Telegram to finish creating your embedded wallets.": "Open the app in Telegram to finish creating your embedded wallets.",
 	"Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.": "Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.",
 	"Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.": "Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.",
 	"Your EVM and Solana wallets are embedded wallets managed by Crossmint. There is no private key to save: access is restored when you open the app in Telegram with the same account.": "Your EVM and Solana wallets are embedded wallets managed by Crossmint. There is no private key to save: access is restored when you open the app in Telegram with the same account.",
 	"The signing key is created by Crossmint and kept on this device. Wallet recovery is handled through your Telegram account.": "The signing key is created by Crossmint and kept on this device. Wallet recovery is handled through your Telegram account.",
-	"To recover the wallets on another device, open the app in Telegram with the same account.": "To recover the wallets on another device, open the app in Telegram with the same account."
+	"To recover the wallets on another device, open the app in Telegram with the same account.": "To recover the wallets on another device, open the app in Telegram with the same account.",
+	"Your TON wallet is your login.": "Your TON wallet is your login.",
+	"Loses last": "Loses last",
+	"In the middle": "In the middle",
+	"Loses first": "Loses first",
+	"EVM & Solana wallets": "EVM & Solana wallets",
+	"Powered by Crossmint": "Powered by Crossmint"
 }

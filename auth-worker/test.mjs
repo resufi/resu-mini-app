@@ -95,6 +95,7 @@ const cm = {
 	failApprovalsWith422: false,
 	failApprovalsStatus: null,
 	registerReturnsPending: true,
+	createWalletSignerPending: false,
 	// approval signature checks
 	signatureChecks: [],
 };
@@ -108,6 +109,7 @@ function resetCm() {
 	cm.failApprovalsWith422 = false;
 	cm.failApprovalsStatus = null;
 	cm.registerReturnsPending = true;
+	cm.createWalletSignerPending = false;
 	cm.signatureChecks.length = 0;
 }
 
@@ -184,6 +186,12 @@ globalThis.fetch = async (url, init = {}) => {
 		const address = w.chainType === "evm" ? "0x" + "ab".repeat(20) : "So11111111111111111111111111111111111111112";
 		const wallet = { address, chainType: w.chainType, type: w.type, owner: w.owner, config: w.config };
 		cm.wallets.set(locator, wallet);
+		if (cm.createWalletSignerPending) {
+			const dev = w.config && w.config.delegatedSigners && w.config.delegatedSigners[0] && w.config.delegatedSigners[0].signer;
+			if (dev) {
+				cm.signers.set(`${locator}|${deviceLocator(dev.publicKey)}`, registerState(w.chainType, locator, dev));
+			}
+		}
 		return jsonRes(wallet, 201);
 	}
 
@@ -638,6 +646,52 @@ const USER_LOCATOR_SOL = "userId:tg_424242:solana:smart";
 	});
 	const r2 = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
 	check("existing signer without base chain entry → 409 signer_not_ready", r2.status === 409 && r2.data.error === "signer_not_ready", r2);
+}
+
+// --- ensure wallets: installed signer shapes without per-chain entries are active ---
+{
+	resetCm();
+	cm.wallets.set(USER_LOCATOR_EVM, { address: "0x" + "ab".repeat(20), chainType: "evm", type: "smart", owner: "userId:tg_424242" });
+	cm.wallets.set(USER_LOCATOR_SOL, { address: "So11111111111111111111111111111111111111112", chainType: "solana", type: "smart", owner: "userId:tg_424242" });
+	// GET signer for an approved EVM signer may omit `chains` entirely.
+	cm.signers.set(`${USER_LOCATOR_EVM}|${DEVICE_LOCATOR}`, { type: "device", locator: DEVICE_LOCATOR });
+	cm.signers.set(`${USER_LOCATOR_SOL}|${DEVICE_LOCATOR}`, { type: "device", locator: DEVICE_LOCATOR });
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check(
+		"signer without chains field → accepted as active",
+		r.status === 200 && r.data.wallets && r.data.wallets.evm && r.data.wallets.evm.status === "active" && r.data.wallets.solana && r.data.wallets.solana.status === "active",
+		r,
+	);
+
+	// Legacy list-style `chains` array keeps working too.
+	resetCm();
+	cm.wallets.set(USER_LOCATOR_EVM, { address: "0x" + "ab".repeat(20), chainType: "evm", type: "smart", owner: "userId:tg_424242" });
+	cm.wallets.set(USER_LOCATOR_SOL, { address: "So11111111111111111111111111111111111111112", chainType: "solana", type: "smart", owner: "userId:tg_424242" });
+	cm.signers.set(`${USER_LOCATOR_EVM}|${DEVICE_LOCATOR}`, { type: "device", locator: DEVICE_LOCATOR, chains: [{ chain: "base", status: "success" }] });
+	cm.signers.set(`${USER_LOCATOR_SOL}|${DEVICE_LOCATOR}`, { type: "device", locator: DEVICE_LOCATOR, status: "success" });
+	const r2 = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check(
+		"chains array shape → accepted as active",
+		r2.status === 200 && r2.data.wallets && r2.data.wallets.evm && r2.data.wallets.evm.status === "active",
+		r2,
+	);
+}
+
+// --- ensure wallets: brand-new wallet whose embedded signer needs approval ---
+{
+	resetCm();
+	cm.createWalletSignerPending = true;
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check(
+		"new wallet with pending embedded signer → approved and active",
+		r.status === 200 && r.data.wallets && r.data.wallets.evm && r.data.wallets.evm.status === "active" && r.data.wallets.solana && r.data.wallets.solana.status === "active",
+		r,
+	);
+	check(
+		"new wallet signer approval submitted",
+		cm.requests.some((q) => q.method === "POST" && q.path.endsWith("/approvals")),
+		cm.requests,
+	);
 }
 
 globalThis.setTimeout = realSetTimeout;

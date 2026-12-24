@@ -26,6 +26,11 @@ const STORE = "keys";
 const SIGNER_LOCATOR_PREFIX = "crossmint:device-signer-locator:";
 const APPROVING_MEMBERS_PREFIX = "crossmint:device-recovery-approving-members:";
 const HINT_PREFIX = "resu:device-signer-hint:";
+// Synthetic "address" used to select a stored key that is not bound to any
+// wallet address yet (keys created before address binding existed). The SDK's
+// createDeviceSigner(address) only calls storage.getKey(address), so any token
+// the storage understands works to pick a key by its public key.
+const KEY_ADDRESS_PREFIX = "resu-key:";
 
 type KeyRecord = {
 	publicKeyBase64: string;
@@ -216,6 +221,23 @@ class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
 		return out;
 	}
 
+	/**
+	 * Public keys of every device key kept on this device, oldest first. Keys
+	 * from earlier app versions have no wallet address bound, so they are
+	 * invisible to listMappedAddresses(); the oldest one is usually the key
+	 * that was approved when the wallet was first created.
+	 */
+	async listStoredPublicKeys(): Promise<string[]> {
+		const db = await openDb();
+		const tx = db.transaction(STORE, "readonly");
+		const records =
+			((await requestToPromise(tx.objectStore(STORE).getAll())) as KeyRecord[] | undefined) ?? [];
+		records.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+		return records
+			.map((record) => record.publicKeyBase64)
+			.filter((value): value is string => typeof value === "string" && value.length > 0);
+	}
+
 	async signMessage(address: string, message: string): Promise<{ r: string; s: string }> {
 		const record = await this.findRecordByAddress(address);
 		if (!record) {
@@ -314,6 +336,9 @@ class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
 	}
 
 	private async findRecordByAddress(address: string): Promise<KeyRecord | null> {
+		if (address.startsWith(KEY_ADDRESS_PREFIX)) {
+			return this.findRecordByPublicKey(address.slice(KEY_ADDRESS_PREFIX.length));
+		}
 		const db = await openDb();
 		const tx = db.transaction(STORE, "readonly");
 		const index = tx.objectStore(STORE).index("addresses");
@@ -345,7 +370,14 @@ class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
 export type DeviceSignerHandle = {
 	mapAddressToKey(address: string, publicKeyBase64: string): Promise<void>;
 	listMappedAddresses(): Promise<string[]>;
+	getKey(address: string): Promise<string | null>;
+	listStoredPublicKeys(): Promise<string[]>;
 };
+
+/** Address token that makes createDeviceSigner() reuse a stored key by its public key. */
+export function deviceKeyAddress(publicKeyBase64: string): string {
+	return `${KEY_ADDRESS_PREFIX}${publicKeyBase64}`;
+}
 
 let activeStorage: LocalDeviceSignerKeyStorage | null = null;
 

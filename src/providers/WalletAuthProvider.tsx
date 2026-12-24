@@ -14,6 +14,7 @@ import {
 	type WalletInfo,
 } from "../lib/authApi.ts";
 import {
+	deviceKeyAddress,
 	devicePublicKeyToBase64,
 	getDeviceSignerHandle,
 	loadDeviceSignerHint,
@@ -449,6 +450,16 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 					}
 
 					if (!outcome && storage) {
+						const triedKeys = new Set<string>();
+						const rememberKey = async (address: string) => {
+							try {
+								const key = await storage.getKey(address);
+								if (key) triedKeys.add(key);
+							} catch {
+								// Ignore: the key is only tracked to avoid a duplicate attempt.
+							}
+						};
+						if (hint) await rememberKey(hint);
 						let mapped: string[] = [];
 						try {
 							mapped = await storage.listMappedAddresses();
@@ -458,6 +469,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 						for (const address of mapped) {
 							if (jwtRef.current !== jwt) return;
 							if (hint && address === hint) continue;
+							await rememberKey(address);
 							try {
 								outcome = await attempt(address);
 								if (jwtRef.current !== jwt) return;
@@ -466,6 +478,32 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 								if (jwtRef.current !== jwt) return;
 								if (!keyRejected(error)) throw error;
 								if (failure == null) failure = error;
+							}
+						}
+						// Keys minted by earlier app versions were not bound to a wallet
+						// address, so listMappedAddresses() hides them. Try them by public
+						// key: on a wallet that already hit the 16-signer cap, the key
+						// approved at wallet creation is usually the oldest local one.
+						if (!outcome) {
+							let storedKeys: string[] = [];
+							try {
+								storedKeys = await storage.listStoredPublicKeys();
+							} catch {
+								storedKeys = [];
+							}
+							for (const key of storedKeys) {
+								if (jwtRef.current !== jwt) return;
+								if (triedKeys.has(key)) continue;
+								triedKeys.add(key);
+								try {
+									outcome = await attempt(deviceKeyAddress(key));
+									if (jwtRef.current !== jwt) return;
+									if (outcome) break;
+								} catch (error) {
+									if (jwtRef.current !== jwt) return;
+									if (!keyRejected(error)) throw error;
+									if (failure == null) failure = error;
+								}
 							}
 						}
 					}

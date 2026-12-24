@@ -47,7 +47,10 @@ const SIGNER_POLL_TIMEOUT_MS = 40_000;
 // An already-registered signer that is still not active: wait briefly for an
 // in-flight approval/confirmation, then let the client try another device key.
 const SIGNER_EXISTING_POLL_TIMEOUT_MS = 15_000;
-const SIGNER_STUCK_GRACE_MS = 2_000;
+const SIGNER_STUCK_GRACE_MS = 1_000;
+// A stale signer is polled faster than a fresh registration: the client may
+// walk through a dozen local keys one by one, so each rejection should be cheap.
+const SIGNER_STUCK_POLL_INTERVAL_MS = 400;
 const SIGNER_OP_MAX_ATTEMPTS = 3;
 const CROSSMINT_ALREADY_APPROVED = "Already has the required number of approvals";
 
@@ -542,40 +545,62 @@ function unwrapSigner(data) {
 	return data;
 }
 
+// Crossmint returns the per-chain state of a signer in `chains`. The documented
+// shape is an object keyed by chain name, but older listings used an array of
+// entries; accept both so a valid signer is never mistaken for an unknown one.
+function chainEntry(signer, chainType, chainKey) {
+	if (chainType === "solana") return signer.transaction && typeof signer.transaction === "object" ? signer.transaction : null;
+	const chains = signer.chains;
+	if (!chains || typeof chains !== "object") return null;
+	if (Array.isArray(chains)) {
+		const match = chains.find(
+			(item) =>
+				item &&
+				typeof item === "object" &&
+				[item.chain, item.chainType, item.chainKey, item.name].some((value) => value === chainKey),
+		);
+		if (match) return match;
+		return chains.length === 1 && chains[0] && typeof chains[0] === "object" ? chains[0] : null;
+	}
+	const entry = chains[chainKey];
+	return entry && typeof entry === "object" ? entry : null;
+}
+
+function hasChainState(signer) {
+	const chains = signer.chains;
+	if (!chains || typeof chains !== "object") return false;
+	return Array.isArray(chains) ? chains.length > 0 : Object.keys(chains).length > 0;
+}
+
 function signerStatus(data, chainType, chainKey) {
 	const s = unwrapSigner(data);
 	if (!s) return null;
+	const top = typeof s.status === "string" && s.status ? s.status : null;
 	if (chainType === "solana") {
 		if (s.transaction && typeof s.transaction === "object") {
 			const st = s.transaction.status;
-			return st === "cancelled" ? "failed" : st ?? null;
+			if (st === "cancelled") return "failed";
+			if (typeof st === "string" && st) return st;
 		}
-		if (typeof s.status === "string") return s.status;
+		return top ?? "success";
+	}
+	if (hasChainState(s)) {
+		const entry = chainEntry(s, chainType, chainKey);
+		if (!entry) return null;
+		if (typeof entry.status === "string" && entry.status) return entry.status;
 		return "success";
 	}
-	const chains = s.chains;
-	if (chains && typeof chains === "object") {
-		const keys = Object.keys(chains);
-		if (keys.length === 0) return typeof s.status === "string" ? s.status : "success";
-		const entry = chains[chainKey];
-		if (!entry || typeof entry !== "object") return null;
-		return typeof entry.status === "string" ? entry.status : "success";
-	}
-	return typeof s.status === "string" ? s.status : null;
+	// No per-chain state: mirror the SDK, which treats an installed signer as
+	// active unless the record itself reports another state.
+	return top ?? "success";
 }
 
 function pendingOperation(data, chainType, chainKey) {
 	const s = unwrapSigner(data);
 	if (!s) return null;
-	if (chainType === "solana") {
-		const tx = s.transaction;
-		if (tx && typeof tx === "object" && tx.id && (tx.status === "pending" || tx.status === "awaiting-approval")) {
-			return { type: "transaction", id: String(tx.id) };
-		}
-		return null;
-	}
-	const c = s.chains && typeof s.chains === "object" ? s.chains[chainKey] : null;
+	const c = chainEntry(s, chainType, chainKey);
 	if (c && typeof c === "object" && c.id && (c.status === "pending" || c.status === "awaiting-approval")) {
+		if (chainType === "solana") return { type: "transaction", id: String(c.id) };
 		return { type: "onChain" in c ? "transaction" : "signature", id: String(c.id) };
 	}
 	return null;
@@ -584,9 +609,22 @@ function pendingOperation(data, chainType, chainKey) {
 function signerApprovalEntries(data, chainType, chainKey) {
 	const s = unwrapSigner(data);
 	if (!s) return [];
-	const source = chainType === "solana" ? s.transaction : s.chains && typeof s.chains === "object" ? s.chains[chainKey] : null;
+	const source = chainEntry(s, chainType, chainKey);
 	const pending = source && source.approvals && Array.isArray(source.approvals.pending) ? source.approvals.pending : [];
 	return pending;
+}
+
+function describeSignerShape(data, chainType, chainKey) {
+	const s = unwrapSigner(data);
+	if (!s) return "none";
+	const chains = s.chains;
+	let chainDesc = typeof chains;
+	if (chains && typeof chains === "object") {
+		chainDesc = Array.isArray(chains) ? `array(${chains.length})` : `keys(${Object.keys(chains).join(",")})`;
+	}
+	const entry = chainEntry(s, chainType, chainKey);
+	const entryStatus = entry && typeof entry === "object" && typeof entry.status === "string" ? entry.status : "none";
+	return `keys(${Object.keys(s).join(",")}) status=${typeof s.status === "string" ? s.status : "none"} chains=${chainDesc} entryStatus=${entryStatus}`;
 }
 
 function isApprovedSignerStatus(status) {
@@ -607,7 +645,9 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	const deviceSigner = { type: "device", publicKey: devicePublicKey, name };
 
 	let wallet = await cmGetWallet(env, walletLocator, chainType);
+	let created = false;
 	if (!wallet) {
+		created = true;
 		await cmCreateWallet(
 			env,
 			{
@@ -630,7 +670,9 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	}
 
 	let signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
-	let fresh = false;
+	// A signer embedded at wallet creation is just as fresh as one registered
+	// afterwards: if it still needs approval, wait for it instead of bailing out.
+	let fresh = created;
 	if (!signerData) {
 		const reg = await cmRegisterSigner(env, walletLocator, registerSignerBody(chainType, deviceSigner));
 		if (!reg.error) {
@@ -667,9 +709,9 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	return { chainType, address: wallet.address, locator: walletLocator, status: "active" };
 }
 
-function signerNotReadyError(chainType, status) {
+function signerNotReadyError(chainType, chainKey, status, signerData) {
 	console.warn(
-		`signer not ready [${chainType}] status=${status == null ? "unknown" : status}: device key is not active on this wallet`,
+		`signer not ready [${chainType}] status=${status == null ? "unknown" : status} ${describeSignerShape(signerData, chainType, chainKey)}: device key is not active on this wallet`,
 	);
 	return new HttpError(
 		409,
@@ -753,13 +795,13 @@ async function settleSignerRegistration(
 		if (!fresh && !op) {
 			if (!stuckSince) stuckSince = now || 1;
 			if (now - stuckSince >= SIGNER_STUCK_GRACE_MS) {
-				throw signerNotReadyError(chainType, status);
+				throw signerNotReadyError(chainType, chainKey, status, current);
 			}
 		}
 		if (now >= deadline) {
-			if (!fresh) throw signerNotReadyError(chainType, status);
+			if (!fresh) throw signerNotReadyError(chainType, chainKey, status, current);
 			console.warn(
-				`signer not ready [${chainType}] status=${status == null ? "unknown" : status} fresh=true op=${op ? op.type : "none"}: timed out`,
+				`signer not ready [${chainType}] status=${status == null ? "unknown" : status} fresh=true op=${op ? op.type : "none"} ${describeSignerShape(current, chainType, chainKey)}: timed out`,
 			);
 			throw new HttpError(
 				504,
@@ -768,7 +810,7 @@ async function settleSignerRegistration(
 				{ retryable: true },
 			);
 		}
-		await delay(SIGNER_POLL_INTERVAL_MS);
+		await delay(!fresh && !op ? SIGNER_STUCK_POLL_INTERVAL_MS : SIGNER_POLL_INTERVAL_MS);
 		const next = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
 		if (next) current = next;
 	}

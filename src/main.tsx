@@ -5,7 +5,6 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { THEME, TonConnectUIProvider } from '@tonconnect/ui-react';
 import {
-  CrossmintAuthProvider,
   CrossmintProvider,
   CrossmintWalletProvider,
 } from '@crossmint/client-sdk-react-ui';
@@ -18,6 +17,8 @@ import { DocsPage } from "./components/Docs/DocsPage.tsx";
 import { AccountPage } from "./components/Account/AccountPage.tsx";
 import { initAnalytics } from "./lib/analytics/initAnalytics.ts";
 import { useTelegram } from "./hooks/useTelegram.ts";
+import { useModalViewportLock } from "./hooks/useModalViewportLock.ts";
+import { TelegramAuthProvider } from "./providers/TelegramAuthProvider.tsx";
 import { initChartPalette } from "./lib/chartPalette.ts";
 import { TWA_RETURN_URL } from "./lib/site.ts";
 import { installTelegramMock } from "./lib/telegramMock.ts";
@@ -43,6 +44,7 @@ function Root() {
     const route = useRoute();
     const lang = useLang();
     useTelegram();
+    useModalViewportLock();
 
     return (
         <TonConnectUIProvider
@@ -72,6 +74,7 @@ function Root() {
 }
 
 const crossmintApiKey = env("VITE_CROSSMINT_API_KEY") ?? "";
+const authApiUrl = env("VITE_AUTH_API_URL") ?? "";
 
 // Without an API key CrossmintProvider throws during render; with no boundary
 // that unmounts the whole tree and leaves a blank page. Surface it instead.
@@ -100,13 +103,17 @@ class ErrorBoundary extends React.Component<
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 
-if (!crossmintApiKey) {
+if (!crossmintApiKey || !authApiUrl) {
+    const missing = [
+        !crossmintApiKey ? "VITE_CROSSMINT_API_KEY" : null,
+        !authApiUrl ? "VITE_AUTH_API_URL" : null,
+    ].filter(Boolean);
     root.render(
         <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111" }}>
             <h2>Wallet service is not configured / Кошелёк не настроен</h2>
             <p>
-                VITE_CROSSMINT_API_KEY is missing in the build environment. /
-                Переменная VITE_CROSSMINT_API_KEY не задана в окружении сборки.
+                {missing.join(", ")} is missing in the build environment. /
+                Переменная {missing.join(", ")} не задана в окружении сборки.
             </p>
         </div>,
     );
@@ -115,11 +122,11 @@ if (!crossmintApiKey) {
         <React.StrictMode>
             <ErrorBoundary>
                 <CrossmintProvider apiKey={crossmintApiKey}>
-                    <CrossmintAuthProvider loginMethods={["email"]}>
+                    <TelegramAuthProvider>
                         <CrossmintWalletProvider>
                             <Root />
                         </CrossmintWalletProvider>
-                    </CrossmintAuthProvider>
+                    </TelegramAuthProvider>
                 </CrossmintProvider>
             </ErrorBoundary>
         </React.StrictMode>,

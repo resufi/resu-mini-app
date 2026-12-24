@@ -21,6 +21,13 @@ export function CrossmintWalletProvider({ children }: { children: React.ReactNod
 	return <>{children}</>;
 }
 
+export function useCrossmint() {
+	return {
+		crossmint: {},
+		setJwt: (_jwt: string | undefined) => undefined,
+	};
+}
+
 export function useCrossmintAuth() {
 	return {
 		status: 'logged-out' as const,
@@ -29,7 +36,7 @@ export function useCrossmintAuth() {
 		login: () => undefined,
 		logout: async () => undefined,
 		getUser: async () => undefined,
-		loginMethods: ['email'],
+		loginMethods: ['telegram'],
 	};
 }
 
@@ -40,6 +47,7 @@ export function useWallet() {
 		error: null,
 		getWallet: async () => undefined,
 		createWallet: async () => undefined,
+		createDeviceSigner: async () => undefined,
 	};
 }
 

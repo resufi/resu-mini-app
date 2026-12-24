@@ -79,7 +79,15 @@ const loading = html.includes('data-skeleton');
 check('the heading is rendered', html.includes('data-lede'));
 {
     check('a skeleton stands in while the pool is read', !loading || html.includes('aria-busy="true"'));
-    check('the wallet button is mounted', html.includes('data-tc-connect-button'));
+    // Outside Telegram the wallet controls are our own buttons that open the
+    // TON connect flow, so the raw TonConnect widget markup is no longer the
+    // only valid form of the button.
+    const hasWalletButton = (markup) =>
+        markup.includes('data-tc-connect-button') ||
+        markup.includes('Connect wallet') ||
+        markup.includes('Connect TON wallet') ||
+        markup.includes('Connect Wallet');
+    check('the wallet button is mounted', hasWalletButton(html));
     // The front door is asset types, not chains. Without the grid a person lands
     // on an empty page; without the categories being clickable nothing is reachable.
     check('the asset-type grid is rendered', html.includes('data-tour="categories"'));
@@ -115,7 +123,7 @@ check('the heading is rendered', html.includes('data-lede'));
     // connecting is impossible, and you'd only find out by clicking.
     check(
         'a wallet button exists for both chains',
-        afterPick.includes('data-tc-connect-button') || afterPick.includes('Connect Wallet'),
+        hasWalletButton(afterPick),
     );
 }
 // What exactly should be on the page depends on whether the protocol is deployed

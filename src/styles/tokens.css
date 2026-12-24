@@ -150,6 +150,29 @@ body {
 	-webkit-font-smoothing: antialiased;
 }
 
+/* Background stays pinned while any portaled modal is open. */
+html.modal-open,
+html.modal-open body {
+	overflow: hidden !important;
+	overscroll-behavior: none;
+}
+
+html.modal-open body {
+	position: fixed;
+	left: 0;
+	right: 0;
+	width: 100%;
+}
+
+/* Keep mobile bottom sheets above the on-screen keyboard. */
+@media (max-width: 479px) {
+	[data-resu-modal="sheet"] {
+		bottom: calc(8px + var(--kb-inset, 0px)) !important;
+		max-height: calc(100vh - var(--kb-inset, 0px) - 26px) !important;
+		max-height: calc(100dvh - var(--kb-inset, 0px) - 26px) !important;
+	}
+}
+
 button,
 a,
 summary {

@@ -8,8 +8,8 @@ import mod from "./EvmKey.module.css";
 
 /**
  * Wallet recovery information. The EVM and Solana wallets are Crossmint
- * embedded wallets: there is no exportable private key to back up, and the
- * recovery method is signing in again with the same email.
+ * embedded wallets: there is no exportable private key to back up, and access
+ * is restored by opening the app in Telegram with the same account.
  */
 export function EvmKeyModal({
 	onCancel,
@@ -55,7 +55,7 @@ export function EvmKeyModal({
 				<div className={sc.head}>
 					<h2 className={sc.title}>{title}</h2>
 					<p className={sc.hint}>
-						{t("Your EVM and Solana wallets are embedded wallets managed by Crossmint. There is no private key to save: access is restored by signing in with your email.")}
+						{t("Your EVM and Solana wallets are embedded wallets managed by Crossmint. There is no private key to save: access is restored when you open the app in Telegram with the same account.")}
 					</p>
 				</div>
 
@@ -78,10 +78,10 @@ export function EvmKeyModal({
 					)}
 					<ul className={mod.warn}>
 						<li>
-							{t("The signing key is created by Crossmint and kept on this device. Your email is the recovery method.")}
+							{t("The signing key is created by Crossmint and kept on this device. Wallet recovery is handled through your Telegram account.")}
 						</li>
 						<li>
-							{t("To recover the wallets on another device, sign in with the same email and enter the code Crossmint sends you.")}
+							{t("To recover the wallets on another device, open the app in Telegram with the same account.")}
 						</li>
 						<li>{t("Resu never sees or stores your private keys.")}</li>
 					</ul>

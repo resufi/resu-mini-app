@@ -383,7 +383,7 @@ function EvmActions({
 		return (
 			<KeyCard
 				title={t("Create your EVM wallet")}
-				text={t("Your EVM wallet is created through Crossmint and recovered with your email. It is only needed to deposit on EVM networks.")}
+				text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
 				action={t("Create EVM wallet")}
 				onClick={auth.ensureKeystores}
 			/>
@@ -392,7 +392,7 @@ function EvmActions({
 		return (
 			<KeyCard
 				title={t("Finish setting up your wallet")}
-				text={t("Sign in with your email to finish creating your embedded wallets.")}
+				text={t("Open the app in Telegram to finish creating your embedded wallets.")}
 				action={t("Continue")}
 				onClick={auth.ensureKeystores}
 			/>
@@ -434,7 +434,7 @@ function SolanaActions({
 		return (
 			<KeyCard
 				title={t("Create your Solana wallet")}
-				text={t("Your Solana wallet is created through Crossmint and recovered with your email. It is only needed to deposit on Solana.")}
+				text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
 				action={t("Create Solana wallet")}
 				onClick={auth.ensureKeystores}
 			/>
@@ -443,7 +443,7 @@ function SolanaActions({
 		return (
 			<KeyCard
 				title={t("Finish setting up your wallet")}
-				text={t("Sign in with your email to finish creating your embedded wallets.")}
+				text={t("Open the app in Telegram to finish creating your embedded wallets.")}
 				action={t("Continue")}
 				onClick={auth.ensureKeystores}
 			/>

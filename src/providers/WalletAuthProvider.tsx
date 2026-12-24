@@ -3,9 +3,11 @@ import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react";
 import {
 	EVMWallet,
 	SolanaWallet,
-	useCrossmintAuth,
 	useWallet,
 } from "@crossmint/client-sdk-react-ui";
+import { useTelegramAuth } from "./TelegramAuthProvider.tsx";
+import { authApi } from "../lib/authApi.ts";
+import { tg } from "../lib/telegram.ts";
 import { VersionedTransaction } from "@solana/web3.js";
 import * as React from "react";
 import type { TypedDataPayload } from "../hooks/useEvmWallet.ts";
@@ -233,7 +235,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	const tonWallet = useTonWallet();
 	const [tonConnectUI] = useTonConnectUI();
 	const omnistonClient = useOmniston();
-	const cmAuth = useCrossmintAuth();
+	const cmAuth = useTelegramAuth();
 	const walletCtx = useWallet();
 
 	const [state, dispatch] = React.useReducer(walletAuthReducer, { status: "initial" });
@@ -250,8 +252,6 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	authRef.current = cmAuth;
 	const jwtRef = React.useRef<string | null>(cmAuth.jwt ?? null);
 	jwtRef.current = cmAuth.jwt ?? null;
-	const emailRef = React.useRef<string | null>(cmAuth.user?.email ?? null);
-	emailRef.current = cmAuth.user?.email ?? null;
 
 	// Resolved Crossmint wallet instances plus the JWT they were resolved under.
 	// Signing is only valid while the session that created them is still current.
@@ -276,49 +276,66 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 		resolveRef.current = null;
 	}, []);
 
-	const createArgs = React.useCallback((chain: string) => {
-		const email = emailRef.current;
-		return {
-			chain,
-			// The email is the recovery method; the device signer is the key
-			// Crossmint generates and keeps for signing on this device.
-			recoveryMethods: [
-				{ type: "email" as const, ...(email ? { email } : {}) },
-			],
-			signers: [{ type: "device" as const }],
-		};
-	}, []);
+	// The device signer is the key Crossmint generates and keeps for signing on
+	// this device. Wallet recovery is the server-side recovery signer held by
+	// our auth worker: signing in again from another device restores access.
+	type DeviceSignerPayload = { publicKey: { x: string; y: string }; name?: string };
 
-	const createWalletOrThrow = React.useCallback(
-		async (jwt: string, chain: string): Promise<CmWallet> => {
+	const createDeviceSignerOrThrow = React.useCallback(
+		async (jwt: string): Promise<DeviceSignerPayload> => {
+			if (jwtRef.current !== jwt) {
+				throw new Error("Wallet is locked.");
+			}
+			const config = await enqueue(() => Promise.resolve(ctxRef.current.createDeviceSigner?.()));
+			if (!config || config.type !== "device") {
+				throw new Error("Could not create the device signing key.");
+			}
+			const publicKey = config.publicKey;
+			if (
+				!publicKey ||
+				typeof publicKey !== "object" ||
+				typeof publicKey.x !== "string" ||
+				typeof publicKey.y !== "string"
+			) {
+				throw new Error("This device uses an unsupported signing key.");
+			}
+			return { publicKey: { x: publicKey.x, y: publicKey.y }, name: config.name };
+		},
+		[enqueue],
+	);
+
+	const getWalletOrThrow = React.useCallback(
+		async (jwt: string, chain: "base" | "solana", label: string): Promise<CmWallet> => {
 			let lastError: Error | null = null;
-			for (let attempt = 0; attempt < 3; attempt++) {
+			for (let attempt = 0; attempt < 5; attempt++) {
 				if (jwtRef.current !== jwt) {
 					throw new Error("Wallet is locked.");
 				}
-				const before = ctxRef.current.error;
-				const created = await enqueue(() =>
-					ctxRef.current.createWallet(createArgs(chain) as never),
-				);
-				if (created) return created as unknown as CmWallet;
-				// createWallet reports failures through the provider error state;
-				// give React a tick to publish it before deciding whether to retry.
-				await delay(60);
-				const after = ctxRef.current.error;
-				if (after && after !== before) {
-					const mapped = mapWalletError(after, "Crossmint wallet is unavailable.");
-					if (after.code === "region-blocked" || after.code === "network") {
-						throw mapped;
+				try {
+					const wallet = await enqueue(() =>
+						ctxRef.current.getWallet({ chain } as never),
+					);
+					if (wallet) return wallet as unknown as CmWallet;
+					const providerError = ctxRef.current.error;
+					if (providerError?.code === "region-blocked" || providerError?.code === "network") {
+						throw mapWalletError(providerError, `Crossmint ${label} wallet is unavailable.`);
 					}
-					lastError = mapped;
-				} else {
-					lastError = new Error("Crossmint wallet is unavailable.");
+					lastError = mapWalletError(
+						providerError,
+						`Crossmint ${label} wallet is unavailable.`,
+					);
+				} catch (error) {
+					lastError =
+						error instanceof Error
+							? error
+							: new Error(`Crossmint ${label} wallet is unavailable.`);
+					if (/not available in your region/i.test(lastError.message)) throw lastError;
 				}
-				await delay(300);
+				if (attempt < 4) await delay(600);
 			}
-			throw lastError ?? new Error("Crossmint wallet is unavailable.");
+			throw lastError ?? new Error(`Crossmint ${label} wallet is unavailable.`);
 		},
-		[createArgs, enqueue],
+		[enqueue],
 	);
 
 	const resolveWallets = React.useCallback(
@@ -328,21 +345,25 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			}
 			const promise = (async () => {
 				try {
+					const initData = tg()?.initData?.trim() ?? "";
+					if (!initData) {
+						throw new Error("Open the app in Telegram to use your wallet.");
+					}
+					// The worker creates the wallets server-side (with the recovery
+					// signer it holds) and enables this device as a signer.
+					const device = await createDeviceSignerOrThrow(jwt);
+					if (jwtRef.current !== jwt) return;
+					await authApi.ensureWallets(initData, device);
+					if (jwtRef.current !== jwt) return;
+
 					let evm = evmWalletRef.current;
 					if (!evm || evm.jwt !== jwt) {
-						let wallet = await enqueue(() =>
-							ctxRef.current.getWallet({ chain: "base" } as never),
-						);
+						const wallet = await getWalletOrThrow(jwt, "base", "EVM");
 						if (jwtRef.current !== jwt) return;
-						if (!wallet) {
-							wallet = await createWalletOrThrow(jwt, "base");
-							if (jwtRef.current !== jwt) return;
-						}
-						const resolved = wallet as unknown as CmWallet;
-						const record: ResolvedWallet = { wallet: resolved, address: resolved.address, jwt };
+						const record: ResolvedWallet = { wallet, address: wallet.address, jwt };
 						evm = record;
 						evmWalletRef.current = record;
-						evmChainWalletsRef.current = new Map([["base", resolved]]);
+						evmChainWalletsRef.current = new Map([["base", wallet]]);
 						setAddresses((prev) =>
 							prev.evm === record.address ? prev : { ...prev, evm: record.address },
 						);
@@ -352,16 +373,9 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 
 					let solana = solanaWalletRef.current;
 					if (!solana || solana.jwt !== jwt) {
-						let wallet = await enqueue(() =>
-							ctxRef.current.getWallet({ chain: "solana" } as never),
-						);
+						const wallet = await getWalletOrThrow(jwt, "solana", "Solana");
 						if (jwtRef.current !== jwt) return;
-						if (!wallet) {
-							wallet = await createWalletOrThrow(jwt, "solana");
-							if (jwtRef.current !== jwt) return;
-						}
-						const resolved = wallet as unknown as CmWallet;
-						const record: ResolvedWallet = { wallet: resolved, address: resolved.address, jwt };
+						const record: ResolvedWallet = { wallet, address: wallet.address, jwt };
 						solana = record;
 						solanaWalletRef.current = record;
 						setAddresses((prev) =>
@@ -398,7 +412,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 			});
 			return promise;
 		},
-		[createWalletOrThrow, enqueue],
+		[createDeviceSignerOrThrow, enqueue, getWalletOrThrow],
 	);
 
 	const tonAddress = tonWallet?.account.address ?? null;
@@ -567,7 +581,7 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	const requireJwt = React.useCallback(() => {
 		const jwtNow = jwtRef.current;
 		if (!jwtNow) {
-			throw new Error("Sign in with your email to use your wallet.");
+			throw new Error("Open the app in Telegram to use your wallet.");
 		}
 		return jwtNow;
 	}, []);

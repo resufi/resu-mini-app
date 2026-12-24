@@ -41,7 +41,7 @@ export function ConnectExplainer() {
 			</ol>
 
 			<p className={css.small}>
-				{t("EVM and Solana wallets are created through Crossmint when you need them and recovered with your email. Resu never sees your keys.")}
+				{t("EVM and Solana wallets are created through Crossmint when you need them and restored when you open the app in Telegram with the same account. Resu never sees your keys.")}
 			</p>
 
 			{auth.status === "unavailable" ? (

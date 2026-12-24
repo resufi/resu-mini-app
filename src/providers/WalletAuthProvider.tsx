@@ -6,7 +6,19 @@ import {
 	useWallet,
 } from "@crossmint/client-sdk-react-ui";
 import { useTelegramAuth } from "./TelegramAuthProvider.tsx";
-import { authApi, type WalletFunding, type WalletInfo } from "../lib/authApi.ts";
+import {
+	AuthApiError,
+	authApi,
+	type EnsureWalletsResult,
+	type WalletFunding,
+	type WalletInfo,
+} from "../lib/authApi.ts";
+import {
+	devicePublicKeyToBase64,
+	getDeviceSignerHandle,
+	loadDeviceSignerHint,
+	saveDeviceSignerHint,
+} from "../lib/deviceSignerStorage.ts";
 import { tg } from "../lib/telegram.ts";
 import { forceDesktopTonConnectModal } from "../lib/tonConnectViewport.ts";
 import { VersionedTransaction } from "@solana/web3.js";
@@ -319,11 +331,19 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 	type DeviceSignerPayload = { publicKey: { x: string; y: string }; name?: string };
 
 	const createDeviceSignerOrThrow = React.useCallback(
-		async (jwt: string): Promise<DeviceSignerPayload> => {
+		async (jwt: string, address?: string): Promise<DeviceSignerPayload> => {
 			if (jwtRef.current !== jwt) {
 				throw new Error("Wallet is locked.");
 			}
-			const config = await enqueue(() => Promise.resolve(ctxRef.current.createDeviceSigner?.()));
+			// With a known wallet address the SDK reuses the key already bound to
+			// it on this device; without one it mints a brand-new key every call.
+			const config = await enqueue(() =>
+				Promise.resolve(
+					address
+						? ctxRef.current.createDeviceSigner?.(address)
+						: ctxRef.current.createDeviceSigner?.(),
+				),
+			);
 			if (!config || config.type !== "device") {
 				throw new Error("Could not create the device signing key.");
 			}
@@ -387,11 +407,100 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 						throw new Error("Open the app in Telegram to use your wallet.");
 					}
 					// The worker creates the wallets server-side (with the recovery
-					// signer it holds) and enables this device as a signer.
-					const device = await createDeviceSignerOrThrow(jwt);
-					if (jwtRef.current !== jwt) return;
-					const ensured = await authApi.ensureWallets(initData, device);
-					if (jwtRef.current !== jwt) return;
+					// signer it holds) and enables this device as a signer. Every
+					// distinct device key registered on a wallet counts toward
+					// Crossmint's 16-signer cap, so a returning device must reuse the
+					// key it already has bound to the wallet instead of creating a new
+					// one on each login.
+					const storage = getDeviceSignerHandle();
+					const userId = authRef.current.user?.id ?? null;
+					const hint = userId ? loadDeviceSignerHint(userId) : null;
+
+					const attempt = async (address?: string) => {
+						const device = await createDeviceSignerOrThrow(jwt, address);
+						if (jwtRef.current !== jwt) return null;
+						const ensured = await authApi.ensureWallets(initData, device);
+						return { device, ensured };
+					};
+					// A rejected key (e.g. "at most 16 signers") is worth retrying with
+					// another key this device already has; transient service errors are not.
+					// The worker wraps upstream Crossmint 4xx (including the signer cap)
+					// as HTTP 502 "crossmint_error", so status alone can't tell it apart
+					// from a transient outage; other failures keep their own codes.
+					const keyRejected = (error: unknown) =>
+						error instanceof AuthApiError && error.code === "crossmint_error";
+
+					let outcome: { device: DeviceSignerPayload; ensured: EnsureWalletsResult } | null = null;
+					let failure: unknown = null;
+
+					if (hint) {
+						try {
+							outcome = await attempt(hint);
+							if (jwtRef.current !== jwt) return;
+						} catch (error) {
+							if (jwtRef.current !== jwt) return;
+							if (!keyRejected(error)) throw error;
+							failure = error;
+						}
+					}
+
+					if (!outcome && storage) {
+						let mapped: string[] = [];
+						try {
+							mapped = await storage.listMappedAddresses();
+						} catch {
+							mapped = [];
+						}
+						for (const address of mapped) {
+							if (jwtRef.current !== jwt) return;
+							if (hint && address === hint) continue;
+							try {
+								outcome = await attempt(address);
+								if (jwtRef.current !== jwt) return;
+								if (outcome) break;
+							} catch (error) {
+								if (jwtRef.current !== jwt) return;
+								if (!keyRejected(error)) throw error;
+								if (failure == null) failure = error;
+							}
+						}
+					}
+
+					if (!outcome) {
+						try {
+							outcome = await attempt();
+							if (jwtRef.current !== jwt) return;
+						} catch (error) {
+							if (jwtRef.current !== jwt) return;
+							throw failure ?? error;
+						}
+					}
+					if (!outcome) return;
+					const { device, ensured } = outcome;
+
+					// Bind both wallet addresses to the chosen key on this device so
+					// the SDK resolves it for signing and the next login finds it.
+					const keyBase64 = devicePublicKeyToBase64(device.publicKey.x, device.publicKey.y);
+					let bound = false;
+					if (keyBase64 && storage) {
+						const addresses = [
+							ensured?.wallets?.evm?.address,
+							ensured?.wallets?.solana?.address,
+						].filter((item): item is string => typeof item === "string" && item.length > 0);
+						for (const address of addresses) {
+							try {
+								await storage.mapAddressToKey(address, keyBase64);
+								bound = true;
+							} catch {
+								// Best-effort: the key still signs for this session.
+							}
+						}
+					}
+					if (userId && bound) {
+						const remembered =
+							ensured?.wallets?.evm?.address ?? ensured?.wallets?.solana?.address ?? null;
+						if (remembered) saveDeviceSignerHint(userId, remembered);
+					}
 
 					const publishAddress = (chain: "evm" | "solana", address: string) =>
 						setAddresses((prev) =>

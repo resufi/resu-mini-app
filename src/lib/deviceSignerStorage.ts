@@ -25,6 +25,7 @@ const DB_VERSION = 1;
 const STORE = "keys";
 const SIGNER_LOCATOR_PREFIX = "crossmint:device-signer-locator:";
 const APPROVING_MEMBERS_PREFIX = "crossmint:device-recovery-approving-members:";
+const HINT_PREFIX = "resu:device-signer-hint:";
 
 type KeyRecord = {
 	publicKeyBase64: string;
@@ -170,6 +171,30 @@ class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
 		return (await this.findRecordByPublicKey(publicKeyBase64)) !== null;
 	}
 
+	/**
+	 * Addresses of wallet keys that were already bound to a wallet on this device,
+	 * newest key first. Used to recover the key a returning user already has
+	 * registered as a signer instead of minting a fresh one on every login.
+	 */
+	async listMappedAddresses(): Promise<string[]> {
+		const db = await openDb();
+		const tx = db.transaction(STORE, "readonly");
+		const records =
+			((await requestToPromise(tx.objectStore(STORE).getAll())) as KeyRecord[] | undefined) ?? [];
+		records.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+		const out: string[] = [];
+		const seen = new Set<string>();
+		for (const record of records) {
+			if (!Array.isArray(record.addresses)) continue;
+			for (const address of record.addresses) {
+				if (typeof address !== "string" || !address || seen.has(address)) continue;
+				seen.add(address);
+				out.push(address);
+			}
+		}
+		return out;
+	}
+
 	async signMessage(address: string, message: string): Promise<{ r: string; s: string }> {
 		const record = await this.findRecordByAddress(address);
 		if (!record) {
@@ -295,6 +320,18 @@ class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
  * and persist them (WebCrypto in a secure context + IndexedDB), otherwise
  * `undefined` so the provider reports a missing device signer instead of crashing.
  */
+/** The storage created for the app, or null when this browser cannot hold device keys. */
+export type DeviceSignerHandle = {
+	mapAddressToKey(address: string, publicKeyBase64: string): Promise<void>;
+	listMappedAddresses(): Promise<string[]>;
+};
+
+let activeStorage: LocalDeviceSignerKeyStorage | null = null;
+
+export function getDeviceSignerHandle(): DeviceSignerHandle | null {
+	return activeStorage;
+}
+
 export function createDeviceSignerStorage(apiKey: string): DeviceSignerKeyStorage | undefined {
 	if (typeof window === "undefined" || typeof indexedDB === "undefined") return undefined;
 	const subtle = globalThis.crypto?.subtle;
@@ -307,8 +344,45 @@ export function createDeviceSignerStorage(apiKey: string): DeviceSignerKeyStorag
 		return undefined;
 	}
 	try {
-		return new LocalDeviceSignerKeyStorage(apiKey);
+		activeStorage = new LocalDeviceSignerKeyStorage(apiKey);
+		return activeStorage;
 	} catch {
 		return undefined;
+	}
+}
+
+/**
+ * Raw P-256 point (0x04 || x || y) base64-encoded, the same string Crossmint
+ * uses as the device signer key id in this storage.
+ */
+export function devicePublicKeyToBase64(x: string, y: string): string | null {
+	const hx = /^0x/i.test(x) ? x.slice(2) : x;
+	const hy = /^0x/i.test(y) ? y.slice(2) : y;
+	if (!/^[0-9a-fA-F]{64}$/.test(hx) || !/^[0-9a-fA-F]{64}$/.test(hy)) return null;
+	const bytes = new Uint8Array(65);
+	bytes[0] = 4;
+	for (let i = 0; i < 32; i++) {
+		bytes[1 + i] = Number.parseInt(hx.slice(i * 2, i * 2 + 2), 16);
+		bytes[33 + i] = Number.parseInt(hy.slice(i * 2, i * 2 + 2), 16);
+	}
+	return bytesToBase64(bytes);
+}
+
+/** Wallet address this user last resolved on this device, used to look up the existing key. */
+export function loadDeviceSignerHint(userId: string): string | null {
+	try {
+		const value = window.localStorage.getItem(`${HINT_PREFIX}${userId}`);
+		return value && value.trim() ? value.trim() : null;
+	} catch {
+		return null;
+	}
+}
+
+export function saveDeviceSignerHint(userId: string, address: string | null): void {
+	try {
+		if (address) window.localStorage.setItem(`${HINT_PREFIX}${userId}`, address);
+		else window.localStorage.removeItem(`${HINT_PREFIX}${userId}`);
+	} catch {
+		// Storage can be unavailable (private mode / quota); hint recovery is best-effort.
 	}
 }

@@ -35,9 +35,9 @@ type Props = {
 	onSelect: (id: number) => void;
 };
 
-type RateView = { label: string; caption: string };
+export type RateView = { label: string; caption: string };
 
-function rateView(
+export function rateView(
 	id: number,
 	m: Mandate,
 	kind: PoolKind,
@@ -137,7 +137,7 @@ export function Waterfall({
 						>
 							<span>
 								<span className={s.name}>
-									{meta.name} <span className="muted small">· {meta.tech}</span>
+									{t(meta.name)} <span className="muted small">· {t(meta.tech)}</span>
 								</span>
 								<span className={s.order}>{t(meta.order)}</span>
 							</span>

@@ -1,26 +1,7 @@
 .line,
 .input,
-.button,
-.ghost,
-.block {
+.button {
 	animation: pulse 1.4s ease-in-out infinite;
-}
-
-.ghost {
-	color: transparent;
-	background: var(--ghost);
-	border-radius: 4px;
-	-webkit-box-decoration-break: clone;
-	box-decoration-break: clone;
-}
-
-.hidden {
-	color: transparent;
-}
-
-.block.block {
-	background: var(--ghost);
-	cursor: default;
 }
 
 .panel {

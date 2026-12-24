@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { TRANCHES } from "../../lib/config.ts";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { fmtAmount, parseAmount } from "../../lib/format.ts";
-import { SIG, encode, evmChain, hasEmbeddedEvm } from "../../lib/evm.ts";
+import { SIG, encode, evmChain } from "../../lib/evm.ts";
 import { CHAINS } from "../../lib/chains.ts";
-import hint from "../YieldHint/YieldHint.module.css";
 import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import type { Pool } from "../../lib/pools.ts";
@@ -33,6 +31,8 @@ import {
 	fetchTonUsdtBalance,
 	formatAssetAmount,
 } from "../../lib/bridge.ts";
+import type { PanelHandle, PanelStatus } from "../DepositHero/types.ts";
+import { usePanelStatus } from "../DepositHero/usePanelStatus.ts";
 
 type Props = {
 	data: ProtocolData;
@@ -45,6 +45,10 @@ type Props = {
 	paused?: string | null;
 	onRetry?: () => void;
 	onDone: () => void;
+	raw: string;
+	onRawChange: (value: string) => void;
+	onStatus: (s: PanelStatus) => void;
+	fundingOpen?: boolean;
 };
 
 const MAX_UINT = (1n << 256n) - 1n;
@@ -52,8 +56,10 @@ const MAX_UINT = (1n << 256n) - 1n;
 /** Vault minDepositUsd is $10; USDG is a 6-decimal dollar stablecoin. */
 const USDG_MIN = 10_000_000n;
 
-export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, onRetry, onDone }: Props) {
-	const [raw, setRaw] = useState("");
+export const EvmPanel = forwardRef<PanelHandle, Props>(function EvmPanel(
+	{ data, trancheId, pool, wallet, walletError, paused, onRetry, onDone, raw, onRawChange, onStatus, fundingOpen },
+	ref,
+) {
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState<string | null>(null);
 	const [payWith, setPayWith] = useState<"spy" | "usdg" | "ton">("spy");
@@ -62,7 +68,6 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 	const [tonBal, setTonBal] = useState<bigint | null>(null);
 	const [tonFailed, setTonFailed] = useState(false);
 	const [copied, setCopied] = useState(false);
-	const [showInfo, setShowInfo] = useState(false);
 	const auth = useWalletAuthContext();
 	const tonAddress = auth.status === "authorized" ? auth.tonAddress : null;
 
@@ -90,15 +95,8 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 	const wrap = pool.wrap;
 	const gasSymbol = evmChain(pool.chain).nativeCurrency.symbol;
 	const amount = parseAmount(raw, decimals);
-	const meta = TRANCHES[trancheId];
 	const w = data.wallet;
-	const supported = hasEmbeddedEvm(pool.chain);
 	const chainName = CHAINS[pool.chain].name;
-
-	// Open the funding instructions on their own when the wallet is still empty.
-	useEffect(() => {
-		if (w?.balance === 0n) setShowInfo(true);
-	}, [w?.balance]);
 
 	async function copyAddress() {
 		if (!wallet.address) return;
@@ -363,7 +361,7 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 		try {
 			await auth.depositTonToEvm({ quote, target: bridgeTarget });
 			track(amount);
-			setRaw("");
+			onRawChange("");
 			setTonBal((b) => (b !== null && b > amount ? b - amount : 0n));
 			setNote(
 				t("You will receive about {amount} {token} on {chain}. It usually arrives within a few minutes.", {
@@ -396,97 +394,86 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 
 	function switchPay(next: "spy" | "usdg" | "ton") {
 		setPayWith(next);
-		setRaw("");
+		onRawChange("");
 		setNote(null);
 	}
 
-	if (!supported) {
-		return (
-			<section className={css.panel}>
-				<header className={css.head}>
-					<h2 className={css.title}>{t("Deposit into {tier}", { tier: meta.name })}</h2>
-				</header>
-				<p className={css.note}>
-					{t("The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.", {
-						chain: chainName,
-					})}
-				</p>
-			</section>
-		);
-	}
+	const label = busy
+		? t("Sending…")
+		: tonMode
+			? quoteLoading
+				? t("Getting a quote…")
+				: t("Bridge & deposit")
+			: needsApproval
+				? t("Approve {asset}", { asset: pool.asset })
+				: usdgMode
+					? t("Swap & deposit")
+					: t("Deposit");
+
+	const submitDisabled =
+		busy || !!problem || amount === null || (tonMode && (!quote || quoteLoading || quoteError !== null));
+
+	const actionRef = useRef<() => void>(() => {});
+	actionRef.current = () => {
+		void (tonMode ? payFromTon() : needsApproval ? approve() : deposit());
+	};
+	useImperativeHandle(ref, () => ({ submit: () => actionRef.current() }), []);
+
+	usePanelStatus(
+		{
+			label,
+			disabled: submitDisabled,
+			busy,
+			balance: bal ?? null,
+			decimals:
+				tonMode && bridgeTarget
+					? BigInt(bridgeTarget.asset.meta.decimals)
+					: decimals,
+			symbol: tonMode && bridgeTarget ? bridgeTarget.token : usdgMode ? "USDG" : pool.asset,
+			canTopUp: !!wallet.address,
+		},
+		onStatus,
+	);
 
 	return (
-		<section className={css.panel}>
-			<header className={css.head}>
-				<h2 className={css.title}>{t("Deposit into {tier}", { tier: meta.name })}</h2>
-				<button
-					type="button"
-					className={`${css.balance} num`}
-					onClick={() =>
-						bal !== null &&
-						bal !== undefined &&
-						setRaw(fmtAmount(bal, Number(decimals), decimals).replace(/[\s,]/g, ""))
-					}
-					disabled={!bal || bal === 0n}
-				>
-					{bal !== null && bal !== undefined ? fmtAmount(bal, 2, decimals) : "…"}
-				</button>
-			</header>
-
-			{wallet.address && (
-				<div className={hint.wrap}>
-					<button
-						type="button"
-						className={hint.toggle}
-						aria-expanded={showInfo}
-						onClick={() => setShowInfo((v) => !v)}
-					>
-						<span className={hint.mark} aria-hidden="true">
-							?
-						</span>
-						<span className={hint.label}>
-							{showInfo ? t("Hide deposit details") : t("How do I deposit?")}
-						</span>
-					</button>
-					{showInfo && (
-						<div className={css.funding}>
-							<span className="muted small">
-								{t("Your EVM wallet on {chain}", { chain: chainName })}
-							</span>
-							<div className={css.fundingAddr}>
-								<span className={css.fundingText}>{wallet.address}</span>
-								<button type="button" className={css.copyBtn} onClick={() => void copyAddress()}>
-									{copied ? t("Copied") : t("Copy")}
-								</button>
-							</div>
-							<p className={css.note}>
-								{wrap
-									? t("Send {base} on {chain} to this address, then wrap it into {asset} above. The balance updates once the transfer confirms.", {
-											base: wrap.underlyingSymbol,
-											asset: pool.asset,
-											chain: chainName,
-										})
-									: t("Send {asset} on {chain} to this address. The balance updates once the transfer confirms.", {
-											asset: pool.asset,
-											chain: chainName,
-										})}
-							</p>
-							{bridgeReady && (
-								<p className={css.note}>
-									{t("No {asset} on {chain}? Switch to the TON USDT tab: USDT is swapped from your TON wallet and delivered to this address.", {
-										asset: pool.asset,
-										chain: chainName,
-									})}
-								</p>
-							)}
-							{usdgMode && (
-								<p className={css.note}>
-									{t("USDG you already hold on {chain} also works: the swap and the deposit happen in one transaction.", {
-										chain: chainName,
-									})}
-								</p>
-							)}
-						</div>
+		<div className={css.panel}>
+			{fundingOpen && wallet.address && (
+				<div className={css.funding}>
+					<span className="muted small">
+						{t("Your EVM wallet on {chain}", { chain: chainName })}
+					</span>
+					<div className={css.fundingAddr}>
+						<span className={css.fundingText}>{wallet.address}</span>
+						<button type="button" className={css.copyBtn} onClick={() => void copyAddress()}>
+							{copied ? t("Copied") : t("Copy")}
+						</button>
+					</div>
+					<p className={css.note}>
+						{wrap
+							? t("Send {base} on {chain} to this address, then wrap it into {asset} above. The balance updates once the transfer confirms.", {
+									base: wrap.underlyingSymbol,
+									asset: pool.asset,
+									chain: chainName,
+								})
+							: t("Send {asset} on {chain} to this address. The balance updates once the transfer confirms.", {
+									asset: pool.asset,
+									chain: chainName,
+								})}
+					</p>
+					{bridgeReady && (
+						<p className={css.note}>
+							{t("No {asset} on {chain}? Switch to the TON USDT tab: USDT is swapped from your TON wallet and delivered to this address.", {
+								asset: pool.asset,
+								chain: chainName,
+							})}
+						</p>
+					)}
+					{usdgMode && (
+						<p className={css.note}>
+							{t("USDG you already hold on {chain} also works: the swap and the deposit happen in one transaction.", {
+								chain: chainName,
+							})}
+						</p>
 					)}
 				</div>
 			)}
@@ -524,50 +511,6 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 				</div>
 			)}
 
-			<input
-				className={`${css.input} num`}
-				inputMode="decimal"
-				placeholder="0"
-				value={raw}
-				onChange={(e) => setRaw(e.target.value)}
-				aria-label={t("Deposit amount")}
-			/>
-
-			<div className={css.quickRow}>
-				{[25, 50].map((pct) => (
-					<button
-						key={pct}
-						type="button"
-						className={css.quick}
-						disabled={busy || bal === null || bal === undefined || bal === 0n}
-						onClick={() =>
-							bal !== null &&
-							bal !== undefined &&
-							setRaw(
-								fmtAmount((bal * BigInt(pct)) / 100n, Number(decimals), decimals).replace(
-									/[\s,]/g,
-									"",
-								),
-							)
-						}
-					>
-						{pct}%
-					</button>
-				))}
-				<button
-					type="button"
-					className={css.quick}
-					disabled={busy || bal === null || bal === undefined || bal === 0n}
-					onClick={() =>
-						bal !== null &&
-						bal !== undefined &&
-						setRaw(fmtAmount(bal, Number(decimals), decimals).replace(/[\s,]/g, ""))
-					}
-				>
-					{t("Max")}
-				</button>
-			</div>
-
 			{wrap && w && (
 				<div className={css.wrapRow}>
 					<span className="small num">
@@ -602,29 +545,6 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 					</span>
 				</div>
 			)}
-
-			<button
-				className={css.submit}
-				onClick={() => void (tonMode ? payFromTon() : needsApproval ? approve() : deposit())}
-				disabled={
-					busy ||
-					!!problem ||
-					amount === null ||
-					(tonMode && (!quote || quoteLoading || quoteError !== null))
-				}
-			>
-				{busy
-					? t("Sending…")
-					: tonMode
-						? quoteLoading
-							? t("Getting a quote…")
-							: t("Bridge & deposit")
-						: needsApproval
-							? t("Approve {asset}", { asset: pool.asset })
-							: usdgMode
-								? t("Swap & deposit")
-								: t("Deposit")}
-			</button>
 
 			{problem && <p className={css.problem}>{problem}</p>}
 			{!w && walletError && !paused && (
@@ -687,6 +607,6 @@ export function EvmPanel({ data, trancheId, pool, wallet, walletError, paused, o
 			)}
 
 			<p className={css.gas}>{t("Gas is paid in {asset}", { asset: gasSymbol })}</p>
-		</section>
+		</div>
 	);
-}
+});

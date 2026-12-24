@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DepositedTotal } from "./components/Account/DepositedTotal.tsx";
 
 import { BALANCED, TRANCHES } from "./lib/config.ts";
-import { fmtAmount, fmtBps, fmtDuration, shortAddress } from "./lib/format.ts";
+import { fmtAmount, fmtBps, fmtDuration, parseAmount, shortAddress } from "./lib/format.ts";
 import { explorerAddressUrl } from "./lib/explorer.ts";
 import { useProtocol } from "./hooks/useProtocol.ts";
 import { hasApiKey } from "./lib/chain.ts";
-import { Waterfall } from "./components/Waterfall/Waterfall.tsx";
+import { Waterfall, rateView } from "./components/Waterfall/Waterfall.tsx";
 import { DepositPanel } from "./components/DepositPanel/DepositPanel.tsx";
 import { PositionsPanel } from "./components/PositionsPanel/PositionsPanel.tsx";
 import { Logo } from "./components/Logo/Logo.tsx";
@@ -16,33 +16,32 @@ import { TourButton } from "./components/TourButton/TourButton.tsx";
 import { LangSwitch } from "./components/LangSwitch/LangSwitch.tsx";
 import { ThemeToggle } from "./components/ThemeToggle/ThemeToggle.tsx";
 import { recordPositions } from "./lib/positionHistory.ts";
-import { PoolControls } from "./components/PoolControls/PoolControls.tsx";
-import { SolanaPanel } from "./components/SolanaPanel/SolanaPanel.tsx";
+import { SolanaPanel, SolanaPositions } from "./components/SolanaPanel/SolanaPanel.tsx";
 import { useTonAccount } from "./hooks/useTonAccount.ts";
 import { useSolanaWallet } from "./hooks/useSolanaWallet.ts";
 import { useEvmWallet } from "./hooks/useEvmWallet.ts";
 import { EvmPanel } from "./components/EvmPanel/EvmPanel.tsx";
 import { EvmPositions } from "./components/EvmPositions/EvmPositions.tsx";
 import { ConnectExplainer } from "./components/ConnectExplainer/ConnectExplainer.tsx";
-import type { EvmWallet } from "./hooks/useEvmWallet.ts";
-import type { ProtocolData } from "./hooks/useProtocol.ts";
-import { CHAINS, saveChain, type ChainId } from "./lib/chains.ts";
-import { loadCategory, saveCategory, type CategoryId } from "./lib/categories.ts";
+import { CHAINS, saveChain } from "./lib/chains.ts";
+import { loadCategory, saveCategory } from "./lib/categories.ts";
 import { poolsOfCategory } from "./lib/pools.ts";
 import { useWalletAuthContext } from "./providers/WalletAuthProvider.tsx";
-import { CategoryGrid } from "./components/CategoryGrid/CategoryGrid.tsx";
-import { evmChain, EVM_CHAINS, valueDecimals } from "./lib/evm.ts";
+import { evmChain, EVM_CHAINS, hasEmbeddedEvm, valueDecimals } from "./lib/evm.ts";
 import { findPool, loadPool, savePool, shareDecimalsOf, type Pool } from "./lib/pools.ts";
 import { navigate, parseRoute, useRoute } from "./lib/route.ts";
-import {
-	DetailsSkeleton,
-	FormSkeleton,
-	HeroSkeleton,
-} from "./components/HeroSkeleton/HeroSkeleton.tsx";
+import { DetailsSkeleton, FormSkeleton } from "./components/HeroSkeleton/HeroSkeleton.tsx";
 import { TierBar } from "./components/TierBar/TierBar.tsx";
 import { useTier } from "./hooks/useTier.ts";
-import { useHeightHold } from "./hooks/useHeightHold.ts";
 import { Footer } from "./components/Footer/Footer.tsx";
+import { DepositHero, type PickerInfo } from "./components/DepositHero/DepositHero.tsx";
+import {
+	sameStatus,
+	type PanelHandle,
+	type PanelStatus,
+} from "./components/DepositHero/types.ts";
+import { WithdrawAction } from "./components/WithdrawAction/WithdrawAction.tsx";
+import { AssetPicker } from "./components/AssetPicker/AssetPicker.tsx";
 import css from "./App.module.css";
 import { trackMetrics } from "./hooks/useMetricsTracker.ts";
 import { useTrackerOnMount } from "./hooks/useTrackerOnMount.ts";
@@ -72,12 +71,7 @@ export default function App() {
 		const saved = loadCategory();
 		return (saved ? poolsOfCategory(saved)[0] : undefined) ?? loadPool();
 	});
-	const [category, setCategoryState] = useState<CategoryId>(
-		() => initialLinkPool()?.category ?? loadCategory() ?? pool.category,
-	);
 	const solana = useSolanaWallet();
-	const held = useHeightHold();
-
 	const evm = useEvmWallet(EVM_CHAINS[pool.chain] ?? evmChain("hyperevm"));
 	const { data, error, walletError, paused, loading, refresh, network } = useProtocol(
 		pool,
@@ -85,8 +79,38 @@ export default function App() {
 		pool.chain in EVM_CHAINS ? evm.address : null,
 	);
 	const wallet = useTonAccount();
+	const auth = useWalletAuthContext();
 	const [selected, setSelected] = useState(BALANCED);
 	const chain = pool.chain;
+	const isEvm = chain in EVM_CHAINS;
+	const isSolana = chain === "solana";
+
+	const [tab, setTab] = useState<"deposit" | "withdraw">("deposit");
+	const [rawDeposit, setRawDeposit] = useState("");
+	const [rawWithdraw, setRawWithdraw] = useState("");
+	const [status, setStatusState] = useState<PanelStatus | null>(null);
+	const [wStatus, setWStatusState] = useState<PanelStatus | null>(null);
+	const [pickerOpen, setPickerOpen] = useState(false);
+	const [moreOpen, setMoreOpen] = useState(false);
+	const [fundingOpen, setFundingOpen] = useState(false);
+	const depositRef = useRef<PanelHandle>(null);
+	const withdrawRef = useRef<PanelHandle>(null);
+
+	const onStatus = useCallback(
+		(next: PanelStatus) => setStatusState((cur) => sameStatus(cur, next)),
+		[],
+	);
+	const onWStatus = useCallback(
+		(next: PanelStatus) => setWStatusState((cur) => sameStatus(cur, next)),
+		[],
+	);
+
+	function changeTab(next: "deposit" | "withdraw") {
+		if (next === tab) return;
+		setTab(next);
+		setStatusState(null);
+		setWStatusState(null);
+	}
 
 	function switchPool(p: Pool) {
 		if (p.id !== pool.id)
@@ -104,7 +128,6 @@ export default function App() {
 		const p = findPool(route.pool);
 		if (!p) return;
 		setPoolState((cur) => (cur.id === p.id ? cur : p));
-		setCategoryState(p.category);
 		savePool(p.id);
 		saveCategory(p.category);
 		saveChain(p.chain);
@@ -120,41 +143,35 @@ export default function App() {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	function pickCategory(id: CategoryId) {
-		if (id === category) return;
-		held.hold();
-		trackMetrics({ eventMessage: "Category selected", eventProperties: { category: id } });
-		setCategoryState(id);
-		saveCategory(id);
-		const next = poolsOfCategory(id)[0];
-		if (next) switchPool(next);
-	}
+	// A different pool or tier starts with a clean form.
+	useEffect(() => {
+		setStatusState(null);
+		setWStatusState(null);
+		setRawDeposit("");
+		setRawWithdraw("");
+	}, [pool.id, selected]);
 
-	function switchChain(id: ChainId) {
-		if (id !== chain)
-			trackMetrics({ eventMessage: "Network selected", chain: id, eventProperties: { network_name: CHAINS[id].name } });
-		// Stay inside the category: switching chain must not jump to another
-		// asset class.
-		const inCat = poolsOfCategory(category).filter(
-			(p) => p.chain === id,
-		);
-		if (inCat[0]) switchPool(inCat[0]);
-	}
+	// Top-up panel belongs to the previous pool once the pool changes.
+	useEffect(() => {
+		setFundingOpen(false);
+	}, [pool.id]);
+
+	// An empty embedded wallet opens the top-up instructions right away.
+	const evmBalance = data?.wallet?.balance;
+	const evmReady = auth.status === "authorized" && auth.evmReady;
+	useEffect(() => {
+		if (isEvm && evmReady && evmBalance === 0n) setFundingOpen(true);
+	}, [isEvm, evmReady, evmBalance]);
 
 	const activeAddress =
-		(chain === "solana"
-			? solana.address
-			: chain in EVM_CHAINS
-				? evm.address
-				: wallet) ||
+		(isSolana ? solana.address : isEvm ? evm.address : wallet) ||
 		solana.address ||
 		evm.address ||
 		wallet ||
 		null;
 
 	const live = data;
-	const positionsOwner =
-		chain === "solana" ? solana.address : chain in EVM_CHAINS ? evm.address : wallet || null;
+	const positionsOwner = isSolana ? solana.address : isEvm ? evm.address : wallet || null;
 	useEffect(() => {
 		if (!live?.wallet || !positionsOwner) return;
 		const d = valueDecimals(pool);
@@ -169,27 +186,330 @@ export default function App() {
 			values,
 		});
 	}, [live, positionsOwner, pool]);
-	const emptyByPool = useRef(new Map<string, boolean>());
-	if (live) {
-		emptyByPool.current.set(
-			pool.id,
-			live.tranches.every((t) => t.totalAssets === 0n),
-		);
-	}
+
 	const [deposited, setDeposited] = useState<number | null>(null);
 	const tier = useTier(activeAddress, activeAddress ? deposited : undefined);
 	useAnalyticsUser({ solana, evm, evmNetwork: evm.chainName });
 	useTrackerOnMount(APP_OPENED);
 	useTrackPageTime("App page");
-	const controls = (
-		<PoolControls
-			chains={[...new Set(poolsOfCategory(category).map((p) => p.chain))]}
-			chain={chain}
-			onChainChange={switchChain}
-			pools={poolsOfCategory(category).filter((p) => p.chain === chain)}
-			pool={pool}
-			onPoolChange={switchPool}
-		/>
+
+	// Withdraw tab: prefill with the whole position in the chosen tier.
+	const wDec = BigInt(valueDecimals(pool));
+	const wSymbol = isEvm ? (pool.kind === "coupon" ? pool.unit : pool.asset) : pool.asset;
+	const wPos = live?.wallet?.positions.find((p) => p.trancheId === selected) ?? null;
+	const wValue = wPos?.valueNow ?? 0n;
+	const wPending = wPos?.pendingShares ?? 0n;
+	const wUnlockAt = wPos?.unlockAt ?? 0;
+	const nowSec = Math.floor(Date.now() / 1000);
+	const wMatured = wPending > 0n && nowSec >= wUnlockAt;
+	const fillKey = useRef<string | null>(null);
+	useEffect(() => {
+		if (tab !== "withdraw" || wValue === 0n) return;
+		const key = `${pool.id}:${selected}`;
+		if (fillKey.current === key) return;
+		fillKey.current = key;
+		setRawWithdraw(fmtAmount(wValue, 2, wDec).replace(/[\s,]/g, ""));
+	}, [tab, pool.id, selected, wValue, wDec]);
+
+	// Headline rate for the selected tier.
+	const totalAssets = live ? live.tranches.reduce((s, x) => s + x.totalAssets, 0n) : 0n;
+	const view = live
+		? rateView(selected, pool.mandate, pool.kind, live.tranches, totalAssets, live.baseApy)
+		: null;
+	const rateHead = view ? t(view.caption).split(" · ")[0] : "";
+	const rateStr = view ? (/\d/.test(view.label) ? `${view.label} ${rateHead}` : rateHead) : "";
+
+	// What blocks the form, if anything.
+	let gate: ReactNode = null;
+	if (!CHAINS[chain].deployed) gate = <ChainNotReady chain={chain} />;
+	else if (!pool.deployed) gate = <NotDeployed pool={pool} />;
+	else if (!live && error)
+		gate = (
+			<p className={css.state}>
+				{error}{" "}
+				<button className={css.linkish} onClick={() => void refresh()}>
+					{t("Retry")}
+				</button>
+			</p>
+		);
+	else if (isEvm) {
+		if (auth.status !== "authorized") gate = <ConnectExplainer />;
+		else if (!auth.evmReady) {
+			if (auth.evmFunding && auth.evmAddress)
+				gate = (
+					<FundingCard
+						chain="EVM"
+						address={auth.evmAddress}
+						funding={auth.evmFunding}
+						onCheck={auth.ensureKeystores}
+					/>
+				);
+			else if (!auth.evmAddress)
+				gate = (
+					<KeyCard
+						title={t("Create your EVM wallet")}
+						text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
+						action={t("Create EVM wallet")}
+						onClick={auth.ensureKeystores}
+					/>
+				);
+			else
+				gate = (
+					<KeyCard
+						title={t("Finish setting up your wallet")}
+						text={t("Open the app in Telegram to finish creating your embedded wallets.")}
+						action={t("Continue")}
+						onClick={auth.ensureKeystores}
+					/>
+				);
+		} else if (!hasEmbeddedEvm(chain))
+			gate = (
+				<section className={css.gate}>
+					<p className={css.gateText}>
+						{t("The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.", {
+							chain: CHAINS[chain].name,
+						})}
+					</p>
+				</section>
+			);
+	} else if (isSolana) {
+		if (auth.status !== "authorized") gate = <ConnectExplainer />;
+		else if (!auth.solanaReady) {
+			if (auth.solanaFunding && auth.solanaAddress)
+				gate = (
+					<FundingCard
+						chain="Solana"
+						address={auth.solanaAddress}
+						funding={auth.solanaFunding}
+						onCheck={auth.ensureKeystores}
+					/>
+				);
+			else if (!auth.solanaAddress)
+				gate = (
+					<KeyCard
+						title={t("Create your Solana wallet")}
+						text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
+						action={t("Create Solana wallet")}
+						onClick={auth.ensureKeystores}
+					/>
+				);
+			else
+				gate = (
+					<KeyCard
+						title={t("Finish setting up your wallet")}
+						text={t("Open the app in Telegram to finish creating your embedded wallets.")}
+						action={t("Continue")}
+						onClick={auth.ensureKeystores}
+					/>
+				);
+		}
+	} else if (!wallet) gate = <ConnectExplainer />;
+
+	const showForm =
+		gate === null && live !== null && (!isEvm || !!evm.address) && (!isSolana || !!solana.address);
+
+	const headline =
+		tab === "deposit"
+			? rateStr
+				? t("Earn {rate} on {asset}", { rate: rateStr, asset: pool.asset })
+				: t("Deposit {asset}", { asset: pool.asset })
+			: wPos && wValue > 0n
+				? t("Your {value} {asset} deposit", { value: fmtAmount(wValue, 2, wDec), asset: wSymbol })
+				: t("Withdraw {asset}", { asset: wSymbol });
+
+	const curStatus = tab === "deposit" ? status : wStatus;
+	const symbol = curStatus?.symbol ?? (tab === "deposit" ? pool.asset : wSymbol);
+	const raw = tab === "deposit" ? rawDeposit : rawWithdraw;
+	const onRawChange = tab === "deposit" ? setRawDeposit : setRawWithdraw;
+
+	const balanceText =
+		tab === "deposit"
+			? curStatus
+				? `${fmtAmount(curStatus.balance ?? 0n, 2, curStatus.decimals)} ${curStatus.symbol}`
+				: "…"
+			: wPos
+				? `${fmtAmount(wValue, 2, wDec)} ${wSymbol}`
+				: t("Nothing to withdraw in this tier");
+
+	const wTyped = tab === "withdraw" && rawWithdraw ? parseAmount(rawWithdraw, wDec) : null;
+	const summary =
+		tab === "deposit"
+			? [
+					{ label: t("You earn"), value: rateStr || "…" },
+					{ label: t("Paid in"), value: pool.asset },
+					{ label: t("Withdraw after"), value: live ? fmtDuration(live.vault.withdrawDelay) : "…" },
+				]
+			: [
+					{
+						label: t("You'll receive"),
+						value: `${fmtAmount(wTyped ?? wValue, 2, wDec)} ${wSymbol}`,
+					},
+					{
+						label: t("Ready in"),
+						value: wMatured
+							? t("Ready to claim")
+							: live
+								? fmtDuration(live.vault.withdrawDelay)
+								: "…",
+					},
+				];
+
+	const note =
+		tab === "withdraw" && live && !wMatured
+			? t(
+					"Withdrawals are queued: funds become claimable {time} after you request them. You can track progress on the Profile tab.",
+					{ time: fmtDuration(live.vault.withdrawDelay) },
+				)
+			: null;
+
+	const picker: PickerInfo = {
+		asset: pool.asset,
+		chain: pool.chain,
+		chainName: CHAINS[chain].name,
+		tierId: selected,
+		tierName: t(TRANCHES[selected].name),
+		rate: rateStr,
+		onPick: () => setPickerOpen(true),
+	};
+
+	const selectTranche = (id: number) => {
+		setSelected(id);
+		trackMetrics({
+			eventMessage: "Tranche selected",
+			chain: pool.chain,
+			pool_id: pool.id,
+			pool_name: pool.label,
+			eventProperties: { tranche: TRANCHES[id].name },
+		});
+	};
+
+	const form =
+		showForm && live
+			? tab === "deposit"
+				? isEvm
+					? (
+							<EvmPanel
+								ref={depositRef}
+								data={live}
+								trancheId={selected}
+								pool={pool}
+								wallet={evm}
+								walletError={walletError}
+								paused={paused}
+								onRetry={() => void refresh()}
+								onDone={() => void refresh()}
+								raw={rawDeposit}
+								onRawChange={setRawDeposit}
+								onStatus={onStatus}
+								fundingOpen={fundingOpen}
+							/>
+						)
+					: isSolana
+						? (
+								<SolanaPanel
+									ref={depositRef}
+									data={live}
+									trancheId={selected}
+									asset={pool.asset}
+									decimals={pool.decimals}
+									contracts={pool.solana}
+									minDeposit={pool.minDeposit}
+									walletError={walletError}
+									onRetry={() => void refresh()}
+									wallet={solana}
+									onDone={() => void refresh()}
+									raw={rawDeposit}
+									onRawChange={setRawDeposit}
+									onStatus={onStatus}
+									fundingOpen={fundingOpen}
+								/>
+							)
+						: (
+								<DepositPanel
+									ref={depositRef}
+									data={live}
+									trancheId={selected}
+									pool={pool}
+									walletError={walletError}
+									onRetry={() => void refresh()}
+									onDone={() => void refresh()}
+									raw={rawDeposit}
+									onRawChange={setRawDeposit}
+									onStatus={onStatus}
+								/>
+							)
+			: (
+					<WithdrawAction
+						ref={withdrawRef}
+						data={live}
+						trancheId={selected}
+						pool={pool}
+						evm={evm}
+						solana={solana}
+						onDone={() => void refresh()}
+						raw={rawWithdraw}
+						onRawChange={setRawWithdraw}
+						onStatus={onWStatus}
+					/>
+				)
+			: null;
+
+	const extra = gate ?? (!live ? <FormSkeleton /> : null);
+
+	const more = live ? (
+		<>
+			<Waterfall
+				tranches={live.tranches}
+				headroom={live.headroom}
+				mandate={pool.mandate}
+				rate={live.rate}
+				baseApy={live.baseApy}
+				asset={pool.kind === "coupon" ? pool.unit : pool.asset}
+				decimals={valueDecimals(pool)}
+				kind={pool.kind}
+				priceFeed={pool.priceFeed}
+				underlying={pool.asset}
+				stock={pool.category === "stocks"}
+				selected={selected}
+				onSelect={selectTranche}
+			/>
+			{isEvm ? (
+				<EvmPositions data={live} pool={pool} wallet={evm} onDone={() => void refresh()} />
+			) : isSolana ? (
+				<SolanaPositions
+					data={live}
+					asset={pool.asset}
+					decimals={pool.decimals}
+					shareDecimals={shareDecimalsOf(pool)}
+					contracts={pool.solana}
+					wallet={solana}
+					onDone={() => void refresh()}
+				/>
+			) : (
+				<PositionsPanel
+					data={live}
+					withdrawDelay={live.vault.withdrawDelay}
+					asset={pool.asset}
+					unit={pool.unit}
+					decimals={pool.decimals}
+					shareDecimals={shareDecimalsOf(pool)}
+					onDone={() => void refresh()}
+				/>
+			)}
+			{live && (error || (chain === "ton" && !hasApiKey)) && (
+				<p className={`${css.state} small`}>
+					{error
+						? t("Couldn't read live data: {error}", { error })
+						: t("Public node is rate-limited, so reads are slow. A toncenter API key removes the limit.")}{" "}
+					<button className={css.linkish} onClick={() => void refresh()}>
+						{t("Refresh")}
+					</button>
+				</p>
+			)}
+			<Details vault={live.vault} pool={pool} loading={loading} />
+		</>
+	) : (
+		<DetailsSkeleton />
 	);
 
 	return (
@@ -208,11 +528,7 @@ export default function App() {
 				</span>
 			</header>
 
-			<h1 className={css.lede} data-lede>
-				{t("Choose your risk on any asset -")}{" "}
-				<br />
-				{t("from protected to high-upside")}
-			</h1>
+			<h1 className={css.headline}>{headline}</h1>
 
 			<div className={css.tier}>
 				<DepositedTotal
@@ -224,282 +540,60 @@ export default function App() {
 				<TierBar state={tier} />
 			</div>
 
-			<section className={css.openCard} aria-labelledby="open-position">
-			<h2 id="open-position" className={css.openTitle}>{t("Open position")}</h2>
-			<CategoryGrid active={category} onPick={pickCategory} />
+			<DepositHero
+				tab={tab}
+				onTab={changeTab}
+				amountLabel={tab === "deposit" ? t("You deposit") : t("You withdraw")}
+				symbol={symbol}
+				raw={raw}
+				onRawChange={onRawChange}
+				status={curStatus}
+				showForm={showForm}
+				balanceLabel={
+					tab === "deposit" ? t("Wallet balance:") : t("Position value:")
+				}
+				balanceText={balanceText}
+				topUpOpen={fundingOpen}
+				onTopUp={
+					showForm && (isEvm || isSolana) ? () => setFundingOpen((v) => !v) : undefined
+				}
+				picker={picker}
+				onSubmit={() =>
+					(tab === "deposit" ? depositRef : withdrawRef).current?.submit()
+				}
+				summary={summary}
+				note={note}
+				moreOpen={moreOpen}
+				onMore={() => setMoreOpen((v) => !v)}
+				extra={extra}
+				more={more}
+			>
+				{form}
+			</DepositHero>
 
-			<div ref={held.outer} className={css.content}>
-				<div ref={held.inner}>
-					{!CHAINS[chain].deployed ? (
-						<div className={css.stateBlock}>
-							{controls}
-							<ChainNotReady chain={chain} />
-						</div>
-					) : !pool.deployed ? (
-						<div className={css.stateBlock}>
-							{controls}
-							<NotDeployed pool={pool} />
-						</div>
-					) : !live && error ? (
-						<div className={css.stateBlock}>
-							{controls}
-							<p className={css.state}>
-								{error}{" "}
-								<button className={css.linkish} onClick={() => void refresh()}>
-									{t("Retry")}
-								</button>
-							</p>
-						</div>
-					) : (
-						<>
-							<div className={css.hero}>
-								{live ? (
-									<Waterfall
-										tranches={live.tranches}
-										headroom={live.headroom}
-										mandate={pool.mandate}
-										rate={live.rate}
-										baseApy={live.baseApy}
-										asset={pool.kind === "coupon" ? pool.unit : pool.asset}
-										decimals={valueDecimals(pool)}
-										kind={pool.kind}
-										priceFeed={pool.priceFeed}
-										underlying={pool.asset}
-										stock={pool.category === "stocks"}
-										controls={controls}
-										selected={selected}
-										onSelect={(id) => {
-											setSelected(id);
-											trackMetrics({
-												eventMessage: "Tranche selected",
-												chain: pool.chain,
-												pool_id: pool.id,
-												pool_name: pool.label,
-												eventProperties: { tranche: TRANCHES[id].name },
-											});
-										}}
-									/>
-								) : (
-									<HeroSkeleton
-										controls={controls}
-										kind={pool.kind}
-										empty={emptyByPool.current.get(pool.id) ?? pool.kind === "coupon"}
-										asset={pool.kind === "coupon" ? pool.unit : pool.asset}
-										priceFeed={pool.priceFeed}
-									/>
-								)}
-
-								<div className={css.side}>
-									{chain in EVM_CHAINS ? (
-										<EvmActions
-											chain={chain}
-											data={live}
-											selected={selected}
-											pool={pool}
-											evm={evm}
-											walletError={walletError}
-											paused={paused}
-											onRetry={() => void refresh()}
-											onDone={() => void refresh()}
-										/>
-									) : chain === "solana" ? (
-										<SolanaActions
-											data={live}
-											selected={selected}
-											pool={pool}
-											solana={solana}
-											walletError={walletError}
-											onRetry={() => void refresh()}
-											onDone={() => void refresh()}
-										/>
-									) : !wallet ? (
-										<ConnectExplainer />
-									) : live ? (
-										<>
-											<DepositPanel
-												data={live}
-												trancheId={selected}
-												pool={pool}
-												walletError={walletError}
-												onRetry={() => void refresh()}
-												onDone={() => void refresh()}
-											/>
-											<PositionsPanel
-												data={live}
-												withdrawDelay={live.vault.withdrawDelay}
-												asset={pool.asset}
-												unit={pool.unit}
-												decimals={pool.decimals}
-												shareDecimals={shareDecimalsOf(pool)}
-												onDone={() => void refresh()}
-											/>
-										</>
-									) : (
-										<FormSkeleton />
-									)}
-								</div>
-							</div>
-
-							{live && (error || (chain === "ton" && !hasApiKey)) && (
-								<p className={`${css.state} small`}>
-									{error
-										? t("Couldn't read live data: {error}", { error })
-										: t("Public node is rate-limited, so reads are slow. A toncenter API key removes the limit.")}{" "}
-									<button className={css.linkish} onClick={() => void refresh()}>
-										{t("Refresh")}
-									</button>
-								</p>
-							)}
-
-							{live ? (
-								<Details vault={live.vault} pool={pool} loading={loading} />
-							) : (
-								<DetailsSkeleton />
-							)}
-						</>
-					)}
-				</div>
-			</div>
-			</section>
+			{pickerOpen && (
+				<AssetPicker
+					pool={pool}
+					tierId={selected}
+					live={live}
+					onClose={() => setPickerOpen(false)}
+					onConfirm={(p, id) => {
+						setPickerOpen(false);
+						if (id !== selected) selectTranche(id);
+						if (p.id !== pool.id) {
+							switchPool(p);
+							saveCategory(p.category);
+						}
+					}}
+					onCompare={() => {
+						setPickerOpen(false);
+						setMoreOpen(true);
+					}}
+				/>
+			)}
 
 			<Footer />
 		</div>
-	);
-}
-
-function EvmActions({
-	data,
-	selected,
-	pool,
-	evm,
-	walletError,
-	paused,
-	onRetry,
-	onDone,
-}: {
-	chain: ChainId;
-	data: ProtocolData | null;
-	selected: number;
-	pool: Pool;
-	evm: EvmWallet;
-	walletError: string | null;
-	paused: string | null;
-	onRetry: () => void;
-	onDone: () => void;
-}) {
-	const auth = useWalletAuthContext();
-	if (auth.status !== "authorized") return <ConnectExplainer />;
-	if (!auth.evmReady) {
-		if (auth.evmFunding && auth.evmAddress)
-			return (
-				<FundingCard
-					chain="EVM"
-					address={auth.evmAddress}
-					funding={auth.evmFunding}
-					onCheck={auth.ensureKeystores}
-				/>
-			);
-		if (!auth.evmAddress)
-			return (
-				<KeyCard
-					title={t("Create your EVM wallet")}
-					text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
-					action={t("Create EVM wallet")}
-					onClick={auth.ensureKeystores}
-				/>
-			);
-		return (
-			<KeyCard
-				title={t("Finish setting up your wallet")}
-				text={t("Open the app in Telegram to finish creating your embedded wallets.")}
-				action={t("Continue")}
-				onClick={auth.ensureKeystores}
-			/>
-		);
-	}
-	return (
-		<>
-			{data ? (
-				<EvmPanel
-					data={data}
-					trancheId={selected}
-					pool={pool}
-					wallet={evm}
-					walletError={walletError}
-					paused={paused}
-					onRetry={onRetry}
-					onDone={onDone}
-				/>
-			) : (
-				<FormSkeleton />
-			)}
-			<EvmPositions data={data} pool={pool} wallet={evm} onDone={onDone} />
-		</>
-	);
-}
-
-function SolanaActions({
-	data,
-	selected,
-	pool,
-	solana,
-	walletError,
-	onRetry,
-	onDone,
-}: {
-	data: ProtocolData | null;
-	selected: number;
-	pool: Pool;
-	solana: ReturnType<typeof useSolanaWallet>;
-	walletError: string | null;
-	onRetry: () => void;
-	onDone: () => void;
-}) {
-	const auth = useWalletAuthContext();
-	if (auth.status !== "authorized") return <ConnectExplainer />;
-	if (!auth.solanaReady) {
-		if (auth.solanaFunding && auth.solanaAddress)
-			return (
-				<FundingCard
-					chain="Solana"
-					address={auth.solanaAddress}
-					funding={auth.solanaFunding}
-					onCheck={auth.ensureKeystores}
-				/>
-			);
-		if (!auth.solanaAddress)
-			return (
-				<KeyCard
-					title={t("Create your Solana wallet")}
-					text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
-					action={t("Create Solana wallet")}
-					onClick={auth.ensureKeystores}
-				/>
-			);
-		return (
-			<KeyCard
-				title={t("Finish setting up your wallet")}
-				text={t("Open the app in Telegram to finish creating your embedded wallets.")}
-				action={t("Continue")}
-				onClick={auth.ensureKeystores}
-			/>
-		);
-	}
-	if (!data || !solana.address) return <FormSkeleton />;
-	return (
-		<SolanaPanel
-			data={data}
-			trancheId={selected}
-			asset={pool.asset}
-			decimals={pool.decimals}
-			shareDecimals={shareDecimalsOf(pool)}
-			contracts={pool.solana}
-			minDeposit={pool.minDeposit}
-			walletError={walletError}
-			onRetry={onRetry}
-			wallet={solana}
-			onDone={onDone}
-		/>
 	);
 }
 
@@ -680,9 +774,9 @@ function Addr({ pool, addr }: { pool: Pool; addr: string | null }) {
 
 function NotDeployed({ pool }: { pool: Pool }) {
 	return (
-		<section>
-			<h2 className={css.title}>{t("{pool} is not live yet", { pool: pool.label })}</h2>
-			<p className="muted small">
+		<section className={css.gate}>
+			<h2 className={css.gateTitle}>{t("{pool} is not live yet", { pool: pool.label })}</h2>
+			<p className={css.gateText}>
 				{t("The contracts are ready and this pool is next in line. Pick another pool above to deposit today.")}
 			</p>
 		</section>

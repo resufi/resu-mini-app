@@ -16,30 +16,12 @@ const STEPS: DriveStep[] = [
 		},
 	},
 	{
-		element: '[data-tour="categories"]',
-		data: { pad: 8, shape: 12 },
+		element: '[data-tour="picker"]',
+		data: { pad: 8, shape: 16 },
 		popover: {
-			title: "Start from what you are protecting",
+			title: "Pick what you earn on",
 			description:
-				"Pick an asset type first: stablecoins, staking, tokenized stocks, crypto. The chain comes after - it is a detail of where the asset runs, not where you start.",
-		},
-	},
-	{
-		element: '[data-tour="chains"]',
-		data: { pad: 8, shape: 12 },
-		popover: {
-			title: "Pick a network",
-			description:
-				"Inside a type, assets can sit on several chains. Only the chains that actually have this asset class are listed here.",
-		},
-	},
-	{
-		element: '[data-tour="pools"]',
-		data: { pad: 6, shape: "pill" },
-		popover: {
-			title: "Pick a pool",
-			description:
-				"A pool is one asset with one set of rules. Switching pools changes everything below: the rates, the amounts and what you can deposit.",
+				"Tap Change to open the picker: choose a risk tier, filter by chain or category, and pick an asset.",
 		},
 	},
 	{
@@ -47,8 +29,6 @@ const STEPS: DriveStep[] = [
 		data: { pad: 8, shape: 12 },
 		popover: {
 			title: "Choose your place in the loss queue",
-			side: "right",
-			align: "start",
 			description:
 				"Three tiers over the same pool. Protected loses last and earns least. Aggressive takes the first loss and earns most. This choice is the whole product.",
 		},

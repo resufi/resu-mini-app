@@ -75,8 +75,8 @@ check('React rendered the tree', html.length > 0);
 // The page is there from the first frame; while the protocol is being read a
 // skeleton stands in for the pool. So the header is checked always, and the
 // skeleton is one of the valid states below, not a screen of its own.
-const loading = html.includes('data-skeleton');
-check('the heading is rendered', html.includes('data-lede'));
+const loading = html.includes('aria-busy="true"');
+check('the heading is rendered', Boolean(root.querySelector('h1')));
 {
     check('a skeleton stands in while the pool is read', !loading || html.includes('aria-busy="true"'));
     // Outside Telegram the wallet controls are our own buttons that open the
@@ -88,21 +88,21 @@ check('the heading is rendered', html.includes('data-lede'));
         markup.includes('Connect TON wallet') ||
         markup.includes('Connect Wallet');
     check('the wallet button is mounted', hasWalletButton(html));
-    // The front door is asset types, not chains. Without the grid a person lands
-    // on an empty page; without the categories being clickable nothing is reachable.
-    check('the asset-type grid is rendered', html.includes('data-tour="categories"'));
-    check('every asset type is offered', html.includes('Stable Yield') && html.includes('Stocks'));
+    // The front door is the deposit/withdraw hero: tabs, an amount field and a
+    // single picker row. Without them the page is a dead end.
+    const tabs = [...root.querySelectorAll('[role="tab"]')];
+    check('the deposit/withdraw tabs are rendered', tabs.length >= 2);
+    check('the picker row is rendered', html.includes('data-tour="picker"'));
 
-    // Walk through the front door the way a person does: pick an asset type,
-    // then check everything below is the pool view again.
-    // Staking is the category that spans several chains, so it exercises the
-    // network row too; a single-chain category hides that row by design.
-    const cards = [...root.querySelectorAll('[data-tour="categories"] button')];
-    const firstCard = cards.find((b) => b.textContent?.includes('Staking')) ?? cards[0];
-    check('an asset type can be picked', Boolean(firstCard));
-    firstCard?.click();
-    await new Promise((r) => setTimeout(r, 400));
+    // Walk through the hero the way a person does: switch to Withdraw and check
+    // the tab actually becomes selected.
+    const withdrawTab = tabs.find((b) => b.textContent?.includes('Withdraw'));
+    check('the withdraw tab can be picked', Boolean(withdrawTab));
+    withdrawTab?.click();
+    await new Promise((r) => setTimeout(r, 200));
     afterPick = root?.innerHTML ?? '';
+    const activeTabs = [...root.querySelectorAll('[role="tab"][aria-selected="true"]')];
+    check('the picked tab is selected', activeTabs.some((b) => b.textContent?.includes('Withdraw')));
 
     // The chain switcher: both tabs must be present, and an undeployed
     // chain is marked, so expectations are set before the click, not after.
@@ -112,12 +112,10 @@ check('the heading is rendered', html.includes('data-lede'));
         'the chain switcher is rendered',
         afterPick.includes('TON') || afterPick.includes('Solana'),
     );
-    // There's more than one pool on TON, and choosing between them is the only way
-    // to reach the second. A tab missing from the markup makes a pool
-    // unreachable even with fully working contracts.
+    // The picker button opens the asset/tier sheet — without it nothing is reachable.
     check(
-        'the pool switcher is rendered',
-        afterPick.includes('aria-label="Pool"') || afterPick.includes('tsTON'),
+        'the picker button is rendered',
+        afterPick.includes('aria-label="Change asset or tier"'),
     );
     // The Solana wallet button must be on its tab — without it
     // connecting is impossible, and you'd only find out by clicking.
@@ -157,6 +155,7 @@ if (deployed) {
         'reading state': afterPick.includes('aria-busy="true"'),
         'showed a network error with a retry button': afterPick.includes('Retry'),
         'rendered tranches': afterPick.includes('data-waterfall'),
+        'loaded the pool': !afterPick.includes('aria-busy="true"') && afterPick.includes('data-tour="picker"'),
     };
     const reached = Object.entries(states).find(([, v]) => v)?.[0];
     check(`the app reached protocol interaction (${reached ?? 'no state'})`, Boolean(reached));

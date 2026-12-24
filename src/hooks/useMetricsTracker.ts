@@ -2,7 +2,7 @@ import mixpanel from "mixpanel-browser/dist/mixpanel-core.cjs.js";
 import { env } from "../lib/env.ts";
 import { ANALYTICS_ENABLED } from "../lib/analytics/setupMixpanel.ts";
 
-export interface IUseMetricsTrackerArgs {
+interface IUseMetricsTrackerArgs {
 	eventMessage: string;
 	screen_title?: string;
 	user_id?: string;

@@ -7,7 +7,7 @@ import { t } from "../i18n/index.ts";
 
 const QUOTE_DEBOUNCE_MS = 350;
 
-export type BridgeQuoteState = {
+type BridgeQuoteState = {
 	quote: OrderQuote | null;
 	loading: boolean;
 	error: string | null;

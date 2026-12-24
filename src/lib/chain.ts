@@ -216,7 +216,7 @@ export async function readTicketAddress(vault: Address, owner: Address, trancheI
     });
 }
 
-export type TicketState = { pendingShares: bigint; unlockAt: number };
+type TicketState = { pendingShares: bigint; unlockAt: number };
 
 export async function readTicket(ticket: Address): Promise<TicketState | null> {
     const state = await enqueue(() => getContractState(ticket));

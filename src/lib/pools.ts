@@ -32,7 +32,7 @@ import { CONTRACTS as MONAD, MANDATE as MONAD_MANDATE } from "./monad.ts";
 
 export type PoolKind = "fee" | "coupon";
 
-export type YieldSource =
+type YieldSource =
 	| { kind: "tonstakers" }
 	| { kind: "p0"; bank: string }
 	/** tsUSDe is TON's staked USDe; it accrues Ethena's sUSDe yield. */

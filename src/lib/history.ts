@@ -9,10 +9,6 @@ const LLAMA_SERIES: Record<string, string> = {
 
 const cache = new Map<string, Promise<YieldPoint[] | null>>();
 
-export function hasYieldHistory(pool: Pool): boolean {
-	return Boolean(pool.yieldSource && LLAMA_SERIES[pool.yieldSource.kind]);
-}
-
 export function readYieldHistory(pool: Pool): Promise<YieldPoint[] | null> {
 	const id = pool.yieldSource && LLAMA_SERIES[pool.yieldSource.kind];
 	if (!id) return Promise.resolve(null);

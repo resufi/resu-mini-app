@@ -1,5 +1,5 @@
-export type HapticStyle = "light" | "medium" | "heavy" | "rigid" | "soft";
-export type HapticNotification = "error" | "success" | "warning";
+type HapticStyle = "light" | "medium" | "heavy" | "rigid" | "soft";
+type HapticNotification = "error" | "success" | "warning";
 
 type Inset = { top: number; bottom: number; left: number; right: number };
 
@@ -33,13 +33,6 @@ export function tg(): TelegramWebApp | null {
 	return host.Telegram?.WebApp ?? null;
 }
 
-/**
- * This app is the TON-only mini app: TON Connect is the only allowed wallet,
- * inside Telegram and when the site is opened in an ordinary browser alike.
- * Browser EVM/Solana connectors are never shown.
- */
-export const TON_ONLY = true;
-
 export function isTelegram(): boolean {
 	const app = tg();
 	return Boolean(app && app.platform && app.platform !== "unknown");
@@ -64,21 +57,4 @@ export function haptic(style: HapticStyle = "light"): void {
 	} catch {
 		return;
 	}
-}
-
-export function hapticNotify(type: HapticNotification): void {
-	try {
-		tg()?.HapticFeedback?.notificationOccurred(type);
-	} catch {
-		return;
-	}
-}
-
-export function openExternal(url: string): void {
-	const app = tg();
-	if (app?.openLink) {
-		app.openLink(url);
-		return;
-	}
-	window.open(url, "_blank", "noopener,noreferrer");
 }

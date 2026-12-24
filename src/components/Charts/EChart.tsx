@@ -39,7 +39,7 @@ export type Palette = {
 	sans: string;
 };
 
-export function readPalette(): Palette {
+function readPalette(): Palette {
 	const s = getComputedStyle(document.documentElement);
 	const v = (name: string) => s.getPropertyValue(name).trim();
 	return {

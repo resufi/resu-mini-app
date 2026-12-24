@@ -115,7 +115,7 @@ function parseBrowser(userAgent: string): string | null {
 	return null;
 }
 
-export class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
+class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
 	constructor(apiKey: string) {
 		super(apiKey);
 	}

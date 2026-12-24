@@ -45,7 +45,7 @@ const key = (s: string) => new PublicKey(s);
 const pda = (seeds: (Buffer | Uint8Array)[], programId: string) =>
 	PublicKey.findProgramAddressSync(seeds, key(programId))[0];
 
-export const trancheMint = (id: number, c: SolanaContracts) =>
+const trancheMint = (id: number, c: SolanaContracts) =>
 	key(c.trancheMints[id]);
 
 export const ticketAddress = (

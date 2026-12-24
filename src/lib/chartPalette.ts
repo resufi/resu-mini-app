@@ -1,6 +1,6 @@
 import { trackMetrics } from "../hooks/useMetricsTracker.ts";
 
-export type ChartPaletteId = "standard" | "classic";
+type ChartPaletteId = "standard" | "classic";
 
 export const CHART_PALETTES: {
 	id: ChartPaletteId;

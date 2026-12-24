@@ -11,7 +11,7 @@ import baskets from "../docs/08-baskets-and-zap.md?raw";
 import terms from "../docs/legal/terms.md?raw";
 import privacy from "../docs/legal/privacy.md?raw";
 
-export type Chapter = {
+type Chapter = {
 	slug: string;
 	title: string;
 	blurb: string;
@@ -89,7 +89,7 @@ function slugify(text: string): string {
 		.replace(/^-|-$/g, "");
 }
 
-export type Rendered = { html: string; anchors: string[] };
+type Rendered = { html: string; anchors: string[] };
 
 /**
  * Render trusted first-party markdown to HTML.

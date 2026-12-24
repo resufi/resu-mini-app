@@ -23,8 +23,8 @@ export const useAnalyticsUser = ({
 	const tonAddress = ton?.account.address ?? null;
 	const tonName =
 		ton && "appName" in ton ? String(ton.appName) : (ton?.device.appName ?? null);
-	const solName = solana.entries.find((e) => e.id === solana.remembered)?.name ?? solana.remembered;
-	const evmName = evm.entries.find((e) => e.id === evm.remembered)?.name ?? evm.remembered;
+	const solName = solana.remembered;
+	const evmName = evm.remembered;
 
 	useEffect(() => {
 		const links: Link[] = [

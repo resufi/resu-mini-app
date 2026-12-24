@@ -6,7 +6,7 @@ import hyperevmMark from "../icons/chains/hyperevm.png";
 import monadMark from "../icons/chains/monad.png";
 import robinhoodMark from "../icons/chains/robinhood.png";
 
-export type ChainBrand = {
+type ChainBrand = {
 	bg: string;
 
 	fg: string;

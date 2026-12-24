@@ -12,7 +12,7 @@ import { tg } from "../lib/telegram.ts";
 const REFRESH_EARLY_MS = 60_000;
 const RETRY_AFTER_NETWORK_MS = 30_000;
 
-export type TelegramAuthState = {
+type TelegramAuthState = {
 	/** Access JWT accepted by Crossmint as a custom token, or null. */
 	jwt: string | null;
 	user: AuthUser | null;

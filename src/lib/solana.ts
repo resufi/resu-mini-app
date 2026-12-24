@@ -3,7 +3,7 @@ import devnet from "../deployments/solana-devnet.json" with { type: "json" };
 import mainnet from "../deployments/solana-mainnet.json" with { type: "json" };
 import { env } from "./env.ts";
 
-export type SolanaDeployment = {
+type SolanaDeployment = {
 	network: string;
 	programId: string | null;
 	vault: string | null;
@@ -21,8 +21,6 @@ const NETWORK = (env("VITE_SOLANA_NETWORK") ?? "mainnet") as
 export const solanaDeployment = (NETWORK === "mainnet"
 	? mainnet
 	: devnet) as unknown as SolanaDeployment;
-
-export const solanaDeployed = Boolean(solanaDeployment.vault);
 
 const RPC: Record<string, string> = {
 	devnet: "https://api.devnet.solana.com",
@@ -54,9 +52,9 @@ async function rpc<T>(method: string, params: unknown[]): Promise<T> {
 	return body.result as T;
 }
 
-export type SolanaTranche = { totalAssets: bigint; totalShares: bigint };
+type SolanaTranche = { totalAssets: bigint; totalShares: bigint };
 
-export type SolanaVaultState = {
+type SolanaVaultState = {
 	tranches: SolanaTranche[];
 	principalDeposited: bigint;
 	cumulativeLoss: bigint;
@@ -340,7 +338,7 @@ export async function readSolanaWallet(
 
 type AccountInfo = { data: [string, string] };
 
-export type SolanaPosition = {
+type SolanaPosition = {
     trancheId: number;
     shares: bigint;
     pendingShares: bigint;

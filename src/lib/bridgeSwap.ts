@@ -42,7 +42,7 @@ import {
 } from "./omniston.ts";
 
 export type OrderQuote = QuoteOfType<"order">;
-export type TonConnectUiController = ReturnType<typeof useTonConnectUI>[0];
+type TonConnectUiController = ReturnType<typeof useTonConnectUI>[0];
 
 function bridgeViemChain(chainKey: string): Chain {
 	const id = chainKey as ChainId;
@@ -61,7 +61,7 @@ function bridgeTransport(chainKey: string) {
 	return http(evmRpc(chainKey as ChainId));
 }
 
-export function createBridgePublicClient(chainKey: string) {
+function createBridgePublicClient(chainKey: string) {
 	return createPublicClient({
 		chain: bridgeViemChain(chainKey),
 		transport: bridgeTransport(chainKey),

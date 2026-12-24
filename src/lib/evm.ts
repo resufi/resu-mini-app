@@ -193,7 +193,7 @@ const SIG_AGGREGATE3 = "0x82ad56cb";
 
 type Call = { to: string; data: string };
 
-export type CallResult = { success: boolean; data: string };
+type CallResult = { success: boolean; data: string };
 
 function encodeAggregate3(calls: Call[]): string {
 	const structs = calls.map((c) => {

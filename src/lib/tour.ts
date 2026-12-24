@@ -72,14 +72,6 @@ function stageOf(el: Element, step: DriveStep): Stage {
 	return { pad, radius };
 }
 
-export function tourSeen(): boolean {
-	try {
-		return localStorage.getItem(KEY) === "1";
-	} catch {
-		return false;
-	}
-}
-
 function remember() {
 	try {
 		localStorage.setItem(KEY, "1");

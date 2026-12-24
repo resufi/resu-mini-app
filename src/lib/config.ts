@@ -41,8 +41,6 @@ export const deployment = (NETWORK === "mainnet"
 	? mainnet
 	: testnet) as unknown as Deployment;
 
-export const isDeployed = Boolean(deployment.vault && deployment.jettonMaster);
-
 export function addrOf(pool: Pool) {
 	return {
 		vault: () => Address.parse(pool.vault!),
@@ -91,7 +89,5 @@ export function hueStyle(trancheId: number): CSSProperties {
 }
 
 export const BALANCED = 1;
-
-export type TrancheMeta = (typeof TRANCHES)[number];
 
 export { DECIMALS } from "./units.ts";

@@ -1,7 +1,7 @@
 import type { Mandate } from "./config.ts";
 import { env } from "./env.ts";
 
-export const HYPEREVM = {
+const HYPEREVM = {
 	chainId: 999,
 	chainIdHex: "0x3e7",
 	name: "HyperEVM",

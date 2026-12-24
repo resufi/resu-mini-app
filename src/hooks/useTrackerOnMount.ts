@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { trackMetrics } from "./useMetricsTracker.ts";
 
-export type AnalyticsEvent = {
+type AnalyticsEvent = {
 	event_type: string;
 	event_properties?: Record<string, unknown>;
 };

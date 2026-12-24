@@ -18,7 +18,7 @@ import {
 	type EvmBridgeChain,
 } from "../../lib/bridge.ts";
 import { t } from "../../i18n/index.ts";
-import sc from "../SolanaConnect/SolanaConnect.module.css";
+import sc from "./BridgeShell.module.css";
 import css from "./Bridge.module.css";
 
 export type BridgeMode = "deposit" | "withdraw";

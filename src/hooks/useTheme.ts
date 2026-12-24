@@ -6,7 +6,7 @@ const KEY = "resu_theme";
 
 const EVENT = "resu-theme";
 
-export function currentTheme(): Theme {
+function currentTheme(): Theme {
 	return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 

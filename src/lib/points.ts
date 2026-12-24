@@ -1,7 +1,7 @@
 import { Address } from "@ton/core";
 import { env } from "./env.ts";
 
-export type AddressPoints = {
+type AddressPoints = {
 	rank: number;
 	address: string;
 	points: number;
@@ -136,7 +136,7 @@ export async function fetchPoints(
 	return fetchStaticPoints();
 }
 
-export function entryOf(result: PointsResult, address: string | null): AddressPoints | null {
+function entryOf(result: PointsResult, address: string | null): AddressPoints | null {
 	if (!address) return null;
 	const a = canonPointAddress(address);
 	return result.leaderboard.find((e) => canonPointAddress(e.address) === a) ?? null;

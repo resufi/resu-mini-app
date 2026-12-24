@@ -182,7 +182,7 @@ export function readSpyNonce(owner: string): Promise<bigint> {
 	return ethCall(ZAP.spy, encode("0x7ecebe00", owner));
 }
 
-export type SpyQuote = {
+type SpyQuote = {
 	buyAmount: bigint;
 
 	minBuyAmount: bigint;

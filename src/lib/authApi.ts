@@ -36,7 +36,7 @@ export type WalletInfo = {
 	funding?: WalletFunding;
 };
 
-export type EnsureWalletsResult = {
+type EnsureWalletsResult = {
 	wallets: { evm: WalletInfo; solana: WalletInfo };
 };
 

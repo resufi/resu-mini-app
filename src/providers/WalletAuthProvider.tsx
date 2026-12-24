@@ -39,13 +39,13 @@ type WalletAuthAction =
 	| { type: "set_authorized"; tonAddress: string }
 	| { type: "set_error"; error: Error };
 
-export type DepositTonToEvmParams = {
+type DepositTonToEvmParams = {
 	quote: OrderQuote;
 	target: BridgeTarget;
 	onWalletSigned?: () => void;
 };
 
-export type WithdrawEvmToTonParams = {
+type WithdrawEvmToTonParams = {
 	quote: OrderQuote;
 	source: BridgeTarget;
 	recipient: string;
@@ -130,7 +130,7 @@ function getError(error: unknown, fallback: string) {
 
 let omnistonSingleton: { apiUrl: string; client: Omniston } | null = null;
 
-export function getOmnistonClient(): Omniston {
+function getOmnistonClient(): Omniston {
 	const apiUrl = omnistonApiUrl();
 
 	if (!omnistonSingleton || omnistonSingleton.apiUrl !== apiUrl) {

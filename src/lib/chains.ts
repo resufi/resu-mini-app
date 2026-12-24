@@ -3,7 +3,7 @@ import type { Mandate } from "./config.ts";
 
 export type ChainId = "ton" | "solana" | "hyperevm" | "robinhood" | "arbitrum" | "base" | "monad";
 
-export type ChainInfo = {
+type ChainInfo = {
 	id: ChainId;
 	name: string;
 
@@ -142,18 +142,7 @@ export const CHAINS: Record<ChainId, ChainInfo> = {
 	},
 };
 
-export const CHAIN_LIST = Object.values(CHAINS);
-
 const STORAGE_KEY = "resu:chain";
-
-export function loadChain(): ChainId {
-	try {
-		const v = localStorage.getItem(STORAGE_KEY);
-		if (v === "ton" || v === "solana") return v;
-	} catch {
-	}
-	return "ton";
-}
 
 export function saveChain(id: ChainId): void {
 	try {

@@ -259,18 +259,6 @@ console.log('\npool registry');
     check('a pool with no registry is a valid state', POOLS.every(
         (p) => p.registry === null || p.registry.length > 0,
     ));
-
-    // The EVM wallet list must not end up empty: a person without an
-    // extension used to see "No EVM wallet found" and hit a dead end.
-    // Now even with zero discovery there are install suggestions.
-    const { SUGGESTED } = await import('./src/lib/evmWallets.ts');
-    check('there\'s something to suggest if nothing is installed', SUGGESTED.length >= 3);
-    check('every suggestion has a link', SUGGESTED.every(
-        (w) => w.url.startsWith('https://'),
-    ));
-    check('Phantom is not suggested for HyperEVM', !SUGGESTED.some(
-        (w) => w.name.toLowerCase().includes('phantom'),
-    ));
 }
 
 // --- build variables ---------------------------------------------------

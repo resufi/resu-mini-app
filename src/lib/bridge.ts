@@ -24,7 +24,7 @@ export const TON_USDT = {
 } as const;
 
 /** Arbitrum USD₮0 with an EIP-2612 permit (used for withdrawals). */
-export const ARB_USDT0 = {
+const ARB_USDT0 = {
 	id: {
 		chain: {
 			$case: "arbitrum",
@@ -49,7 +49,7 @@ export const ARB_USDT0 = {
 } as const;
 
 /** Base USDC. No permit config: usable as a deposit target only. */
-export const BASE_USDC = {
+const BASE_USDC = {
 	id: {
 		chain: {
 			$case: "base",
@@ -119,12 +119,8 @@ export function integratorAddressOnEvm(): string | undefined {
 	return env("VITE_OMNISTON_INTEGRATOR_ADDRESS_ON_EVM");
 }
 
-export function stonApiBaseUrl(): string {
+function stonApiBaseUrl(): string {
 	return env("VITE_STON_API_BASE_URL") ?? "https://api.ston.fi";
-}
-
-export function ensureError(error: unknown, fallback: string): Error {
-	return error instanceof Error ? error : new Error(fallback);
 }
 
 export function shortAddress(address: string): string {

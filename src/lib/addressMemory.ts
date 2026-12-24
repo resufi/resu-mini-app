@@ -1,4 +1,4 @@
-export type AddressChain = "ton" | "solana" | "evm";
+type AddressChain = "ton" | "solana" | "evm";
 
 type Book = Partial<Record<AddressChain, string>>;
 

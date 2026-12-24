@@ -6,7 +6,7 @@ import es from "./locales/es.json" with { type: "json" };
 import ru from "./locales/ru.json" with { type: "json" };
 import zh from "./locales/zh.json" with { type: "json" };
 
-export type Lang = "en" | "es" | "zh" | "ru";
+type Lang = "en" | "es" | "zh" | "ru";
 
 export const LANGS: { id: Lang; label: string; short: string }[] = [
 	{ id: "en", label: "English", short: "EN" },
@@ -49,7 +49,7 @@ i18n.on("languageChanged", sync);
 export const t = (text: string, vars?: Record<string, string | number>): string =>
 	i18n.t(text, vars) as string;
 
-export const getLang = (): Lang => (i18n.resolvedLanguage ?? "en") as Lang;
+const getLang = (): Lang => (i18n.resolvedLanguage ?? "en") as Lang;
 
 export const setLang = (lang: Lang) => void i18n.changeLanguage(lang);
 

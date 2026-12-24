@@ -67,6 +67,17 @@
 	.wallet :global([data-tc-dropdown-button]) {
 		padding: 0 10px !important;
 	}
+
+	/* Leave room for longer labels ("Подключить", "Conectar") in the 146px pill. */
+	.wallet .pill {
+		gap: 5px;
+		padding: 0 8px !important;
+	}
+
+	.wallet .pill svg {
+		width: 14px;
+		height: 14px;
+	}
 }
 
 .wallet :global([data-tc-connect-button]),

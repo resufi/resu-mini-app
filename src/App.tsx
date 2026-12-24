@@ -214,10 +214,6 @@ export default function App() {
 				{t("from protected to high-upside")}
 			</h1>
 
-			<p className={css.subhead}>
-				{t("Built first for tokenized real-world assets - and just as at home with ETH, staking tokens and yield-bearing stablecoins. One deposit, your choice of risk.")}
-			</p>
-
 			<div className={css.tier}>
 				<DepositedTotal
 					ton={wallet || null}

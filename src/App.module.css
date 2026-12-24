@@ -41,14 +41,6 @@
 	text-wrap: balance;
 }
 
-.subhead {
-	font-size: clamp(15px, 2vw, 18px);
-	line-height: 1.5;
-	color: var(--muted);
-	margin: 0 0 var(--s7);
-	max-width: 46ch;
-}
-
 .actions {
 	display: inline-flex;
 	align-items: center;
@@ -127,10 +119,6 @@
 
 	.lede br {
 		display: none;
-	}
-
-	.subhead {
-		margin-bottom: var(--s6);
 	}
 
 	.hero {

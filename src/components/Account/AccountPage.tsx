@@ -267,7 +267,7 @@ export function AccountPage() {
 
 				<WalletsCard ton={liveTon} solana={solanaAddress} evm={evm} />
 
-				<section className={`${css.card} ${css.wide}`} data-tour="points">
+				<section className={`${css.card} ${css.wide}`}>
 					<PointsPanel addresses={pointAddresses} />
 				</section>
 			</div>

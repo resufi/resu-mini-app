@@ -76,10 +76,10 @@
 	text-decoration: none;
 }
 
-/* The account header is a compact toolbar, so keep the controls next to the
-   logo and tighten the space before the Account card. */
+/* The account header is a compact toolbar: logo on the left, the controls
+   grouped on the right, and a tighter space before the Account card. */
 .topbar.topbar {
-	justify-content: flex-start;
+	justify-content: space-between;
 	gap: var(--s3);
 	margin-bottom: var(--s3);
 }

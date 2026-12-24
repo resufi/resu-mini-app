@@ -141,7 +141,13 @@ export function startTour(): void {
 		...s,
 		popover: { ...s.popover, title: t(String(s.popover?.title ?? "")), description: t(String(s.popover?.description ?? "")) },
 	})).filter(
-		(s) => typeof s.element === "string" && document.querySelector(s.element),
+		(s) => {
+			if (typeof s.element !== "string") return false;
+			const el = document.querySelector(s.element);
+			if (!(el instanceof HTMLElement)) return false;
+			const box = el.getBoundingClientRect();
+			return box.width > 0 && box.height > 0 && el.getClientRects().length > 0;
+		},
 	);
 	if (steps.length === 0) return;
 

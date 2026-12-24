@@ -34,7 +34,7 @@ export function PointsPanel({ addresses }: { addresses: string[] }) {
 	const top = data.leaderboard.slice(0, open ? 25 : 5);
 
 	return (
-		<section className={css.panel}>
+		<section className={css.panel} data-tour="points">
 			<header className={css.head}>
 				<h2 className={css.title}>{t("Activity points")}</h2>
 				<span className="num muted" style={{ fontSize: 13, cursor: "default", userSelect: "none" }}>{t("{count} holders", { count: data.holders })}</span>

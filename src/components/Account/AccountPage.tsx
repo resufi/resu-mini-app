@@ -141,7 +141,7 @@ export function AccountPage() {
 
 	return (
 		<div className={app.page}>
-			<header className={app.topbar}>
+			<header className={`${app.topbar} ${css.topbar}`}>
 				<a className={`${app.brand} ${css.home}`} href={link("/")} aria-label={t("Resu app")}>
 					<Logo />
 					<span className={app.brandName}>Resu</span>

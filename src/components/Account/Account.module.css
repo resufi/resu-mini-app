@@ -76,6 +76,13 @@
 	text-decoration: none;
 }
 
+/* The account header has only the logo and the back button, so keep them
+   together instead of pushing the button to the far edge across a wide gap. */
+.topbar {
+	justify-content: flex-start;
+	gap: var(--s3);
+}
+
 .profile {
 	gap: var(--s5);
 	margin-top: var(--s5);

@@ -156,10 +156,31 @@ class LocalDeviceSignerKeyStorage extends DeviceSignerKeyStorage {
 			throw new Error("Device signer key not found on this device");
 		}
 		const normalized = normalizeAddress(address);
-		if (!record.addresses.includes(normalized)) {
-			record.addresses.push(normalized);
-			await this.putRecord(record);
-		}
+		// One wallet address maps to exactly one device key: drop the address
+		// from any other key (older logins could leave several mapped to the same
+		// wallet) so `getKey(address)` deterministically returns the bound one.
+		// All work happens inside request callbacks to keep the transaction alive
+		// on iOS WebKit, which auto-commits it when control returns to the loop.
+		const db = await openDb();
+		const tx = db.transaction(STORE, "readwrite");
+		const store = tx.objectStore(STORE);
+		const done = transactionDone(tx);
+		const allReq = store.getAll();
+		allReq.onsuccess = () => {
+			const all = (allReq.result as KeyRecord[] | undefined) ?? [];
+			for (const item of all) {
+				if (item.publicKeyBase64 === publicKeyBase64) continue;
+				if (!Array.isArray(item.addresses) || !item.addresses.includes(normalized)) continue;
+				item.addresses = item.addresses.filter((value) => value !== normalized);
+				store.put(item);
+			}
+			const target = all.find((item) => item.publicKeyBase64 === publicKeyBase64);
+			if (target && !target.addresses.includes(normalized)) {
+				target.addresses.push(normalized);
+				store.put(target);
+			}
+		};
+		await done;
 	}
 
 	async getKey(address: string): Promise<string | null> {

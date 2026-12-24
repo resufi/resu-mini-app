@@ -44,6 +44,10 @@ const INITDATA_FUTURE_SKEW_SEC = 300;
 const CROSSMINT_TIMEOUT_MS = 15_000;
 const SIGNER_POLL_INTERVAL_MS = 2_000;
 const SIGNER_POLL_TIMEOUT_MS = 40_000;
+// An already-registered signer that is still not active: wait briefly for an
+// in-flight approval/confirmation, then let the client try another device key.
+const SIGNER_EXISTING_POLL_TIMEOUT_MS = 15_000;
+const SIGNER_STUCK_GRACE_MS = 2_000;
 const SIGNER_OP_MAX_ATTEMPTS = 3;
 const CROSSMINT_ALREADY_APPROVED = "Already has the required number of approvals";
 
@@ -626,10 +630,12 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	}
 
 	let signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
+	let fresh = false;
 	if (!signerData) {
 		const reg = await cmRegisterSigner(env, walletLocator, registerSignerBody(chainType, deviceSigner));
 		if (!reg.error) {
 			signerData = reg.data;
+			fresh = true;
 		} else {
 			// Possibly registered concurrently — re-read before giving up.
 			signerData = await cmGetSigner(env, walletLocator, deviceLocator, chainType);
@@ -649,6 +655,7 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 			deviceLocator,
 			serverSigner,
 			signerData,
+			fresh,
 		});
 	} catch (error) {
 		if (error instanceof HttpError && error.code === "wallet_fee_required") {
@@ -660,20 +667,38 @@ async function ensureChainWallet(env, { tgUserId, chainType, devicePublicKey, na
 	return { chainType, address: wallet.address, locator: walletLocator, status: "active" };
 }
 
-async function settleSignerRegistration(env, { chainType, chainKey, walletLocator, deviceLocator, serverSigner, signerData }) {
-	const deadline = Date.now() + SIGNER_POLL_TIMEOUT_MS;
+function signerNotReadyError(chainType, status) {
+	console.warn(
+		`signer not ready [${chainType}] status=${status == null ? "unknown" : status}: device key is not active on this wallet`,
+	);
+	return new HttpError(
+		409,
+		"signer_not_ready",
+		"This device key is not active on the wallet.",
+		{ retryable: false },
+	);
+}
+
+async function settleSignerRegistration(
+	env,
+	{ chainType, chainKey, walletLocator, deviceLocator, serverSigner, signerData, fresh = true },
+) {
+	const deadline = Date.now() + (fresh ? SIGNER_POLL_TIMEOUT_MS : SIGNER_EXISTING_POLL_TIMEOUT_MS);
 	let current = signerData;
 	const opAttempts = new Map();
+	let stuckSince = 0;
 
 	for (;;) {
 		const status = signerStatus(current, chainType, chainKey);
 		if (isApprovedSignerStatus(status)) return;
 		if (isFailedSignerStatus(status)) {
+			console.warn(`signer not ready [${chainType}] status=${status} fresh=${fresh}: failed`);
 			throw new HttpError(502, "wallet_setup_failed", "Could not enable the wallet on this chain.");
 		}
 
 		const op = pendingOperation(current, chainType, chainKey);
 		if (op) {
+			stuckSince = 0;
 			const opKey = `${op.type}:${op.id}`;
 			const attempts = opAttempts.get(opKey) || 0;
 			if (attempts < SIGNER_OP_MAX_ATTEMPTS) {
@@ -720,7 +745,22 @@ async function settleSignerRegistration(env, { chainType, chainKey, walletLocato
 			}
 		}
 
-		if (Date.now() >= deadline) {
+		const now = Date.now();
+		// An existing signer with no pending operation we can approve is stuck
+		// (e.g. an abandoned registration from an older login). Polling won't
+		// change it, so give it one short grace period and let the client move on
+		// to another device key instead of hanging for the full timeout.
+		if (!fresh && !op) {
+			if (!stuckSince) stuckSince = now || 1;
+			if (now - stuckSince >= SIGNER_STUCK_GRACE_MS) {
+				throw signerNotReadyError(chainType, status);
+			}
+		}
+		if (now >= deadline) {
+			if (!fresh) throw signerNotReadyError(chainType, status);
+			console.warn(
+				`signer not ready [${chainType}] status=${status == null ? "unknown" : status} fresh=true op=${op ? op.type : "none"}: timed out`,
+			);
 			throw new HttpError(
 				504,
 				"wallet_setup_timeout",

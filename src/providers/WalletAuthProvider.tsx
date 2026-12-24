@@ -422,13 +422,17 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 						const ensured = await authApi.ensureWallets(initData, device);
 						return { device, ensured };
 					};
-					// A rejected key (e.g. "at most 16 signers") is worth retrying with
-					// another key this device already has; transient service errors are not.
-					// The worker wraps upstream Crossmint 4xx (including the signer cap)
-					// as HTTP 502 "crossmint_error", so status alone can't tell it apart
-					// from a transient outage; other failures keep their own codes.
+					// A rejected key (e.g. "at most 16 signers", or an old signer that
+					// never became active) is worth retrying with another key this device
+					// already has; transient service errors are not. The worker wraps
+					// upstream Crossmint 4xx (including the signer cap) as HTTP 502
+					// "crossmint_error", so status alone can't tell it apart from a
+					// transient outage; other failures keep their own codes.
 					const keyRejected = (error: unknown) =>
-						error instanceof AuthApiError && error.code === "crossmint_error";
+						error instanceof AuthApiError &&
+						(error.code === "crossmint_error" ||
+							error.code === "signer_not_ready" ||
+							error.code === "wallet_setup_failed");
 
 					let outcome: { device: DeviceSignerPayload; ensured: EnsureWalletsResult } | null = null;
 					let failure: unknown = null;
@@ -472,6 +476,11 @@ function WalletAuthProviderInner({ children }: { children: React.ReactNode }) {
 							if (jwtRef.current !== jwt) return;
 						} catch (error) {
 							if (jwtRef.current !== jwt) return;
+							if (failure instanceof AuthApiError && failure.code === "signer_not_ready") {
+								throw new Error(
+									"Could not set up the wallet with the keys on this device. Please try again.",
+								);
+							}
 							throw failure ?? error;
 						}
 					}

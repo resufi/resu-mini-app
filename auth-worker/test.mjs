@@ -598,8 +598,9 @@ const USER_LOCATOR_SOL = "userId:tg_424242:solana:smart";
 		locator: DEVICE_LOCATOR,
 		chains: { base: { id: "z", status: "awaiting-approval", approvals: { pending: [{ signer: { locator: "server:0x0000000000000000000000000000000000000000" }, message: "0x01" }] } } },
 	});
-	// Solana will complete normally; EVM op has no entry for our server signer → waits until timeout.
-	// Verify the timeout path returns 504 wallet_setup_timeout (virtual clock: 1 s per Date.now() call).
+	// Solana will complete normally; EVM op has no entry for our server signer → the
+	// existing signer can never be approved here, so it fails fast with 409
+	// signer_not_ready (client then tries another device key).
 	const realNow = Date.now;
 	let fakeOffset = 0;
 	Date.now = () => realNow() + (fakeOffset += 1000);
@@ -609,8 +610,34 @@ const USER_LOCATOR_SOL = "userId:tg_424242:solana:smart";
 	} finally {
 		Date.now = realNow;
 	}
-	check("unapprovable op times out → 504 wallet_setup_timeout", r.status === 504 && r.data.error === "wallet_setup_timeout" && r.data.retryable === true, r);
+	check("existing unapprovable signer → 409 signer_not_ready", r.status === 409 && r.data.error === "signer_not_ready" && r.data.retryable === false, r);
 	check("did not submit foreign approval", !cm.requests.some((q) => q.method === "POST" && q.path.endsWith("/approvals") && q.path.includes(USER_LOCATOR_EVM)));
+}
+
+// --- ensure wallets: existing pending signer without an actionable op fails fast ---
+{
+	resetCm();
+	cm.wallets.set(USER_LOCATOR_EVM, { address: "0x" + "ab".repeat(20), chainType: "evm", type: "smart", owner: "userId:tg_424242" });
+	cm.signers.set(`${USER_LOCATOR_EVM}|${DEVICE_LOCATOR}`, {
+		type: "device",
+		locator: DEVICE_LOCATOR,
+		chains: { base: { status: "pending" } },
+	});
+	const started = Date.now();
+	const r = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check("existing pending signer (no op) → 409 signer_not_ready", r.status === 409 && r.data.error === "signer_not_ready", r);
+	check("fails fast (well under the 40 s poll timeout)", Date.now() - started < 5000, Date.now() - started);
+
+	// Signer with an unrecognised status shape (missing chain entry) also fails fast.
+	resetCm();
+	cm.wallets.set(USER_LOCATOR_EVM, { address: "0x" + "ab".repeat(20), chainType: "evm", type: "smart", owner: "userId:tg_424242" });
+	cm.signers.set(`${USER_LOCATOR_EVM}|${DEVICE_LOCATOR}`, {
+		type: "device",
+		locator: DEVICE_LOCATOR,
+		chains: { polygon: { status: "success" } },
+	});
+	const r2 = await call("POST", "/auth/v1/wallets/ensure", { initData: validInitData(), deviceSigner: device });
+	check("existing signer without base chain entry → 409 signer_not_ready", r2.status === 409 && r2.data.error === "signer_not_ready", r2);
 }
 
 globalThis.setTimeout = realSetTimeout;

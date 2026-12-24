@@ -3,7 +3,7 @@ import { useTonConnectUI } from "@tonconnect/ui-react";
 import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import { CHAINS, type ChainId } from "../../lib/chains.ts";
 import { CHAIN_BRAND } from "../../lib/chainBrand.ts";
-import { EVM_CHAINS } from "../../lib/evm.ts";
+import { EVM_CHAINS, hasEmbeddedEvm } from "../../lib/evm.ts";
 import { POOLS } from "../../lib/pools.ts";
 import { shortAddress } from "../../lib/format.ts";
 import { rememberAddress } from "../../lib/addressMemory.ts";
@@ -11,7 +11,6 @@ import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import css from "./Account.module.css";
 import { t } from "../../i18n/index.ts";
 import { TonMark } from "../TonMark/TonMark.tsx";
-import { EvmKeyModal } from "../Bridge/EvmKeyModal.tsx";
 
 const TON_BRAND = { bg: "#0098ea", fg: "#ffffff" };
 const SOLANA_BRAND = { bg: "#14151a", fg: "#ffffff" };
@@ -76,7 +75,13 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 	const [copied, setCopied] = useState<string | null>(null);
 
 	const addressOf = (id: ChainId) =>
-		id === "ton" ? ton : id === "solana" ? solana : id in EVM_CHAINS ? evm.address : null;
+		id === "ton"
+			? ton
+			: id === "solana"
+				? solana
+				: id in EVM_CHAINS && hasEmbeddedEvm(id)
+					? evm.address
+					: null;
 
 	function connectFor(id: ChainId): ReactNode {
 		const brand = brandOf(id);
@@ -99,7 +104,6 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 	}
 
 	const [menu, setMenu] = useState<ChainId | null>(null);
-	const [exportOpen, setExportOpen] = useState(false);
 
 	useEffect(() => {
 		if (!menu) return;
@@ -131,7 +135,12 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 		rememberAddress("evm", null);
 	}
 
-	const count = ROWS.filter((r) => addressOf(r.id)).length;
+	// Networks the embedded wallet cannot sign on yet are listed but do not
+	// count towards the connected total.
+	const connectable = ROWS.filter(
+		(r) => r.id === "ton" || r.id === "solana" || hasEmbeddedEvm(r.id),
+	);
+	const count = connectable.filter((r) => addressOf(r.id)).length;
 
 	async function copy(id: string, value: string) {
 		try {
@@ -147,7 +156,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 			<header className={css.cardHead}>
 				<h2 className={css.cardTitle}>{t("Wallets")}</h2>
 				<span className={`${css.count} num`}>
-					{count}/{ROWS.length} networks connected
+					{count}/{connectable.length} networks connected
 				</span>
 			</header>
 
@@ -198,19 +207,6 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 											>
 												{t("Copy address")}
 											</button>
-											{r.id !== "ton" && auth.status === "authorized" && (
-												<button
-													type="button"
-													role="menuitem"
-													className={css.menuItem}
-													onClick={() => {
-														setMenu(null);
-														setExportOpen(true);
-													}}
-												>
-													{t("Show backup keys")}
-												</button>
-											)}
 											<button
 												type="button"
 												role="menuitem"
@@ -225,6 +221,8 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 										</span>
 									)}
 								</span>
+							) : r.id in EVM_CHAINS && !hasEmbeddedEvm(r.id) ? (
+								<span className="muted small">{t("Not supported yet")}</span>
 							) : (
 								connectFor(r.id)
 							)}
@@ -232,17 +230,6 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 					);
 				})}
 			</ul>
-			{auth.status === "authorized" && (
-				<button type="button" className={css.backupBtn} onClick={() => setExportOpen(true)}>
-					{t("Show backup keys")}
-				</button>
-			)}
-			{exportOpen && auth.status === "authorized" && (
-				<EvmKeyModal
-					onCancel={() => setExportOpen(false)}
-					onDone={() => setExportOpen(false)}
-				/>
-			)}
 		</section>
 	);
 }

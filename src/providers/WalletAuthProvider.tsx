@@ -14,6 +14,7 @@ import * as React from "react";
 import type { TypedDataPayload } from "../hooks/useEvmWallet.ts";
 import { rememberAddress } from "../lib/addressMemory.ts";
 import { omnistonApiUrl, TON_USDT, type BridgeTarget } from "../lib/bridge.ts";
+import { EMBEDDED_EVM_CHAINS } from "../lib/evm.ts";
 import {
 	executeEvmSourcedSwap,
 	executeTonSourcedSwap,
@@ -174,16 +175,8 @@ function sameFunding(a: WalletFunding | null, b: WalletFunding | null): boolean 
 	return a.asset === b.asset && a.amount === b.amount;
 }
 
-// Local chain keys mapped onto the Crossmint EVM chain identifiers. HyperEVM
-// and Monad are not offered by Crossmint yet and fail with a readable error.
-const CROSSMINT_EVM_CHAINS: Record<string, string> = {
-	base: "base",
-	arbitrum: "arbitrum",
-	robinhood: "robinhood-chain",
-};
-
 function crossmintChain(chainKey: string): string {
-	const cmChain = CROSSMINT_EVM_CHAINS[chainKey];
+	const cmChain = EMBEDDED_EVM_CHAINS[chainKey as keyof typeof EMBEDDED_EVM_CHAINS];
 	if (!cmChain) {
 		throw new Error(`Crossmint does not support ${chainKey} yet.`);
 	}

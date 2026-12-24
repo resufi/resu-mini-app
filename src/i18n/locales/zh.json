@@ -288,5 +288,19 @@
 	"{pool} is not live yet": "{pool} 尚未上线",
 	"{pool} yield over time": "{pool} 收益走势",
 	"{tier} shares": "{tier} 份额",
-	"{tier}, {pct} percent to the next tier": "{tier}，距下一等级 {pct}%"
+	"{tier}, {pct} percent to the next tier": "{tier}，距下一等级 {pct}%",
+	"Not supported yet": "暂不支持",
+	"The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.": "内置钱包暂不支持 {chain}，因此小程序中该网络的入金暂不可用。请选择 Arbitrum、Base 或 Robinhood Chain 上的池子。",
+	"Your EVM wallet on {chain}": "你在 {chain} 上的 EVM 钱包",
+	"Send {base} on {chain} to this address, then wrap it into {asset} above. The balance updates once the transfer confirms.": "将 {chain} 上的 {base} 发送到此地址，然后在上方将其包装为 {asset}。转账确认后余额会自动更新。",
+	"Send {asset} on {chain} to this address. The balance updates once the transfer confirms.": "将 {chain} 上的 {asset} 发送到此地址。转账确认后余额会自动更新。",
+	"No {asset} on {chain}? Switch to the TON USDT tab: USDT is swapped from your TON wallet and delivered to this address.": "在 {chain} 上没有 {asset}？切换到 TON USDT 标签页：USDT 会从你的 TON 钱包兑换并送达此地址。",
+	"USDG you already hold on {chain} also works: the swap and the deposit happen in one transaction.": "你在 {chain} 上已有的 USDG 也可以使用：兑换和入金在一笔交易中完成。",
+	"USDT on TON from your TON wallet": "来自你 TON 钱包的 TON 网络 USDT",
+	"{token} on {chain} from your EVM wallet": "来自你 EVM 钱包的 {chain} 网络 {token}",
+	"Your EVM wallet": "你的 EVM 钱包",
+	"Balance on TON": "TON 余额",
+	"USDT is swapped into {token} on {chain} through Omniston and arrives at this wallet, which you use for staking. Confirm the transfer in your TON wallet — nothing needs to be sent to this address manually.": "USDT 通过 Omniston 兑换为 {chain} 上的 {token} 并到达此钱包，你用它进行质押。请在 TON 钱包中确认转账——无需手动向此地址发送任何资产。",
+	"The quote is requested live from Omniston for this amount.": "该金额的报价实时向 Omniston 请求。",
+	"Deposits are processed by a third-party provider and usually arrive within a few minutes.": "入金由第三方服务商处理，通常几分钟内到账。"
 }

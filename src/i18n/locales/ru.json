@@ -407,5 +407,19 @@
 	"{pool} is not live yet": "{pool} ещё не запущен",
 	"{pool} yield over time": "Доходность {pool} во времени",
 	"{tier} shares": "Доли {tier}",
-	"{tier}, {pct} percent to the next tier": "{tier}, {pct}% до следующего уровня"
+	"{tier}, {pct} percent to the next tier": "{tier}, {pct}% до следующего уровня",
+	"Not supported yet": "Пока не поддерживается",
+	"The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.": "Встроенный кошелёк пока не поддерживает {chain}, поэтому депозиты в этой сети в мини-аппе недоступны. Выберите пул в Arbitrum, Base или Robinhood Chain.",
+	"Your EVM wallet on {chain}": "Ваш EVM-кошелёк в сети {chain}",
+	"Send {base} on {chain} to this address, then wrap it into {asset} above. The balance updates once the transfer confirms.": "Отправьте {base} в сети {chain} на этот адрес, затем оберните в {asset} выше. Баланс обновится после подтверждения перевода.",
+	"Send {asset} on {chain} to this address. The balance updates once the transfer confirms.": "Отправьте {asset} в сети {chain} на этот адрес. Баланс обновится после подтверждения перевода.",
+	"No {asset} on {chain}? Switch to the TON USDT tab: USDT is swapped from your TON wallet and delivered to this address.": "Нет {asset} в сети {chain}? Переключитесь на вкладку TON USDT: USDT обменяется из вашего TON-кошелька и придёт на этот адрес.",
+	"USDG you already hold on {chain} also works: the swap and the deposit happen in one transaction.": "Подойдёт и USDG, который у вас уже есть в сети {chain}: обмен и депозит пройдут одной транзакцией.",
+	"USDT on TON from your TON wallet": "USDT в сети TON из вашего TON-кошелька",
+	"{token} on {chain} from your EVM wallet": "{token} в сети {chain} из вашего EVM-кошелька",
+	"Your EVM wallet": "Ваш EVM-кошелёк",
+	"Balance on TON": "Баланс в TON",
+	"USDT is swapped into {token} on {chain} through Omniston and arrives at this wallet, which you use for staking. Confirm the transfer in your TON wallet — nothing needs to be sent to this address manually.": "USDT через Omniston обменивается на {token} в сети {chain} и приходит на этот кошелёк, с которого вы стейкаете. Подтвердите перевод в своём TON-кошельке — вручную отправлять что-либо на этот адрес не нужно.",
+	"The quote is requested live from Omniston for this amount.": "Котировка запрашивается у Omniston вживую под эту сумму.",
+	"Deposits are processed by a third-party provider and usually arrive within a few minutes.": "Депозиты обрабатывает сторонний провайдер, обычно они приходят за несколько минут."
 }

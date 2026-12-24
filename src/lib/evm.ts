@@ -61,6 +61,21 @@ export const EVM_CHAINS: Partial<Record<ChainId, EvmChainParams>> = {
 	},
 };
 
+/**
+ * Local chain keys mapped onto the Crossmint EVM chain identifiers. The
+ * embedded wallet can only sign on these chains; HyperEVM and Monad are not
+ * offered by Crossmint yet.
+ */
+export const EMBEDDED_EVM_CHAINS: Partial<Record<ChainId, string>> = {
+	base: "base",
+	arbitrum: "arbitrum",
+	robinhood: "robinhood-chain",
+};
+
+export function hasEmbeddedEvm(chain: ChainId): boolean {
+	return chain in EMBEDDED_EVM_CHAINS;
+}
+
 export function evmChain(id: ChainId): EvmChainParams {
 	const c = EVM_CHAINS[id];
 	if (!c) throw new Error(`${id} is not an EVM chain`);

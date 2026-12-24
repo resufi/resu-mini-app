@@ -285,8 +285,11 @@ export function BridgeModal({
 							<span className={css.label}>{t("Payment method")}</span>
 							<span className={css.value}>
 								{mode === "deposit"
-									? t("USDT (TON) · Transfer crypto / No limit")
-									: t("USDT (TON) from your EVM wallet")}
+									? t("USDT on TON from your TON wallet")
+									: t("{token} on {chain} from your EVM wallet", {
+											token: inputAsset.meta.symbol,
+											chain: target.name,
+										})}
 							</span>
 						</div>
 
@@ -316,7 +319,7 @@ export function BridgeModal({
 
 						{mode === "deposit" ? (
 							<div className={css.field}>
-								<span className={css.label}>{t("Your deposit address")}</span>
+								<span className={css.label}>{t("Your EVM wallet")}</span>
 								{evmAddress ? (
 									<div className={css.address}>
 										<span className={css.addressText}>{evmAddress}</span>
@@ -334,7 +337,8 @@ export function BridgeModal({
 									</button>
 								)}
 								<p className={css.hint}>
-									{t("The asset arrives at this address on {chain}. It is your wallet for staking in tranches.", {
+									{t("USDT is swapped into {token} on {chain} through Omniston and arrives at this wallet, which you use for staking. Confirm the transfer in your TON wallet — nothing needs to be sent to this address manually.", {
+										token: target.token,
 										chain: target.name,
 									})}
 								</p>
@@ -376,7 +380,7 @@ export function BridgeModal({
 							</div>
 							<div className={css.balanceRow}>
 								<span className="num">
-									{t("Balance")}: {balanceText}
+									{mode === "deposit" ? t("Balance on TON") : t("Balance")}: {balanceText}
 								</span>
 								<button
 									type="button"
@@ -428,8 +432,8 @@ export function BridgeModal({
 							{mode === "deposit" ? (
 								<>
 									<li>{t("Minimum deposit is ${min}", { min: MIN_BRIDGE_USD })}</li>
-									<li>{t("Deposits from other networks are processed by a third-party provider.")}</li>
-									<li>{t("Don't send funds from centralized exchanges.")}</li>
+									<li>{t("The quote is requested live from Omniston for this amount.")}</li>
+									<li>{t("Deposits are processed by a third-party provider and usually arrive within a few minutes.")}</li>
 								</>
 							) : (
 								<>

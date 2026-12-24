@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { TRANCHES } from "../../lib/config.ts";
 import { fmtAmount, parseAmount } from "../../lib/format.ts";
-import { SIG, encode, evmChain } from "../../lib/evm.ts";
+import { SIG, encode, evmChain, hasEmbeddedEvm } from "../../lib/evm.ts";
+import { CHAINS } from "../../lib/chains.ts";
+import hint from "../YieldHint/YieldHint.module.css";
 import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import type { Pool } from "../../lib/pools.ts";
@@ -54,6 +56,8 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 	const [payWith, setPayWith] = useState<"spy" | "usdg" | "ton">("spy");
 	const [usdgBal, setUsdgBal] = useState<bigint | null>(null);
 	const [tonBal, setTonBal] = useState<bigint | null>(null);
+	const [copied, setCopied] = useState(false);
+	const [showInfo, setShowInfo] = useState(false);
 	const auth = useWalletAuthContext();
 	const tonAddress = auth.status === "authorized" ? auth.tonAddress : null;
 
@@ -83,6 +87,24 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 	const amount = parseAmount(raw, decimals);
 	const meta = TRANCHES[trancheId];
 	const w = data.wallet;
+	const supported = hasEmbeddedEvm(pool.chain);
+	const chainName = CHAINS[pool.chain].name;
+
+	// Open the funding instructions on their own when the wallet is still empty.
+	useEffect(() => {
+		if (w?.balance === 0n) setShowInfo(true);
+	}, [w?.balance]);
+
+	async function copyAddress() {
+		if (!wallet.address) return;
+		try {
+			await navigator.clipboard.writeText(wallet.address);
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// Clipboard can be blocked inside the Telegram webview; the address stays visible.
+		}
+	}
 
 	const refreshUsdg = useCallback(() => {
 		if (!usdgMode || !wallet.address) return;
@@ -355,6 +377,21 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 		setNote(null);
 	}
 
+	if (!supported) {
+		return (
+			<section className={css.panel}>
+				<header className={css.head}>
+					<h2 className={css.title}>{t("Deposit into {tier}", { tier: meta.name })}</h2>
+				</header>
+				<p className={css.note}>
+					{t("The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.", {
+						chain: chainName,
+					})}
+				</p>
+			</section>
+		);
+	}
+
 	return (
 		<section className={css.panel}>
 			<header className={css.head}>
@@ -372,6 +409,64 @@ export function EvmPanel({ data, trancheId, pool, wallet, onDone }: Props) {
 					{bal !== null && bal !== undefined ? fmtAmount(bal, 2, decimals) : "…"}
 				</button>
 			</header>
+
+			{wallet.address && (
+				<div className={hint.wrap}>
+					<button
+						type="button"
+						className={hint.toggle}
+						aria-expanded={showInfo}
+						onClick={() => setShowInfo((v) => !v)}
+					>
+						<span className={hint.mark} aria-hidden="true">
+							?
+						</span>
+						<span className={hint.label}>
+							{showInfo ? t("Hide deposit details") : t("How do I deposit?")}
+						</span>
+					</button>
+					{showInfo && (
+						<div className={css.funding}>
+							<span className="muted small">
+								{t("Your EVM wallet on {chain}", { chain: chainName })}
+							</span>
+							<div className={css.fundingAddr}>
+								<span className={css.fundingText}>{wallet.address}</span>
+								<button type="button" className={css.copyBtn} onClick={() => void copyAddress()}>
+									{copied ? t("Copied") : t("Copy")}
+								</button>
+							</div>
+							<p className={css.note}>
+								{wrap
+									? t("Send {base} on {chain} to this address, then wrap it into {asset} above. The balance updates once the transfer confirms.", {
+											base: wrap.underlyingSymbol,
+											asset: pool.asset,
+											chain: chainName,
+										})
+									: t("Send {asset} on {chain} to this address. The balance updates once the transfer confirms.", {
+											asset: pool.asset,
+											chain: chainName,
+										})}
+							</p>
+							{bridgeReady && (
+								<p className={css.note}>
+									{t("No {asset} on {chain}? Switch to the TON USDT tab: USDT is swapped from your TON wallet and delivered to this address.", {
+										asset: pool.asset,
+										chain: chainName,
+									})}
+								</p>
+							)}
+							{usdgMode && (
+								<p className={css.note}>
+									{t("USDG you already hold on {chain} also works: the swap and the deposit happen in one transaction.", {
+										chain: chainName,
+									})}
+								</p>
+							)}
+						</div>
+					)}
+				</div>
+			)}
 
 			{(zapReady || bridgeReady) && (
 				<div className={css.modes}>

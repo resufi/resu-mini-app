@@ -39,6 +39,7 @@
 	"Claimed.": "Reclamado.",
 	"Classic": "Clásica",
 	"Close": "Cerrar",
+	"Connect": "Conectar",
 	"Connect Wallet": "Conectar wallet",
 	"Connect a Solana wallet to deposit. Pool state above is live from {network}.": "Conecta una wallet de Solana para depositar. El estado del pool se lee en directo de {network}.",
 	"Connect a wallet": "Conecta una wallet",

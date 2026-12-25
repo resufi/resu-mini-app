@@ -41,7 +41,7 @@
 .tier {
 	display: grid;
 	gap: var(--s3);
-	margin-bottom: var(--s6);
+	margin-bottom: var(--s5);
 }
 
 
@@ -98,7 +98,8 @@
 }
 
 .details {
-	margin-top: var(--s6);
+	/* + the 16px gap of the details list above = 24px, same as below the line */
+	margin-top: var(--s2);
 	padding-top: var(--s5);
 	border-top: 1px solid var(--line);
 	font-size: 13px;

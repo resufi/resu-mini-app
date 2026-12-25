@@ -5,6 +5,10 @@ type Inset = { top: number; bottom: number; left: number; right: number };
 
 export type TelegramWebApp = {
 	initData: string;
+	initDataUnsafe?: {
+		start_param?: string;
+		user?: { is_premium?: boolean; language_code?: string };
+	};
 	version: string;
 	platform: string;
 	colorScheme: "light" | "dark";

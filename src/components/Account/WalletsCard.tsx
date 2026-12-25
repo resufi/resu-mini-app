@@ -97,8 +97,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 				style={{ background: brand?.bg, color: brand?.fg }}
 				onClick={open}
 			>
-				{id === "ton" && <TonMark size={13} />}
-				{auth.status === "authorized" ? t("Create wallet") : t("Connect Wallet")}
+				{auth.status === "authorized" ? t("Create wallet") : t("Connect")}
 			</button>
 		);
 	}

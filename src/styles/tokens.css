@@ -164,9 +164,10 @@ html.modal-open body {
 	width: 100%;
 }
 
-/* Keep mobile bottom sheets above the on-screen keyboard. */
+/* Keep mobile bottom sheets above the on-screen keyboard.
+   Full-screen dialogs (data-fullscreen) size themselves and opt out. */
 @media (max-width: 479px) {
-	[data-resu-modal="sheet"] {
+	[data-resu-modal="sheet"]:not([data-fullscreen]) {
 		bottom: calc(8px + var(--kb-inset, 0px)) !important;
 		max-height: calc(100vh - var(--kb-inset, 0px) - 26px) !important;
 		max-height: calc(100dvh - var(--kb-inset, 0px) - 26px) !important;

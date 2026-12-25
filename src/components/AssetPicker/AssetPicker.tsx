@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TRANCHES } from "../../lib/config.ts";
 import { CHAINS, type ChainId } from "../../lib/chains.ts";
@@ -10,6 +10,7 @@ import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import { rateView } from "../Waterfall/Waterfall.tsx";
 import { AssetIcon, ChainDot } from "./AssetIcon.tsx";
 import { t } from "../../i18n/index.ts";
+import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import css from "./AssetPicker.module.css";
 
 const EMPTY: TrancheState[] = [
@@ -47,10 +48,61 @@ type Props = {
 	onCompare: () => void;
 };
 
-export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare }: Props) {
+/** Must match the .closing transition in AssetPicker.module.css. */
+const LEAVE_MS = 260;
+
+export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: confirm, onCompare: compare }: Props) {
+	// Every way out plays the slide-down first, then hands over to the parent.
+	const [closing, setClosing] = useState(false);
+	const leaving = useRef(false);
+	const leave = (then: () => void) => {
+		if (leaving.current) return;
+		leaving.current = true;
+		const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		if (instant) return then();
+		setClosing(true);
+		window.setTimeout(then, LEAVE_MS);
+	};
+	const track = (eventMessage: string, eventProperties?: Record<string, unknown>) =>
+		trackMetrics({ eventMessage, chain: pool.chain, pool_id: pool.id, pool_name: pool.label, eventProperties });
+	const closedVia = (via: "close" | "confirm" | "compare", extra?: Record<string, unknown>) =>
+		track("Asset picker closed", { via, ...extra });
+
+	const onClose = () => leave(() => {
+		closedVia("close");
+		close();
+	});
+	const onConfirm = (p: Pool, id: number) => leave(() => {
+		closedVia("confirm", {
+			picked_pool_id: p.id,
+			picked_chain: p.chain,
+			picked_tier: TRANCHES[id].name,
+			pool_changed: p.id !== pool.id,
+			tier_changed: id !== tierId,
+		});
+		confirm(p, id);
+	});
+	const onCompare = () => leave(() => {
+		closedVia("compare");
+		compare();
+	});
+
+	// Once per opening.
+	useEffect(() => {
+		track("Asset picker opened", { tier: TRANCHES[tierId].name });
+	}, []);
+
 	const [draft, setDraft] = useState({ poolId: pool.id, tier: tierId });
-	const [chainFilter, setChainFilter] = useState<ChainId | "all">("all");
-	const [catFilter, setCatFilter] = useState<CategoryId | "all">("all");
+	const [chainFilter, setChainFilterState] = useState<ChainId | "all">("all");
+	const [catFilter, setCatFilterState] = useState<CategoryId | "all">("all");
+	const setChainFilter = (v: ChainId | "all") => {
+		setChainFilterState(v);
+		track("Asset picker filter changed", { filter: "chain", value: v });
+	};
+	const setCatFilter = (v: CategoryId | "all") => {
+		setCatFilterState(v);
+		track("Asset picker filter changed", { filter: "type", value: v });
+	};
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -58,7 +110,7 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [onClose]);
+	});
 
 	const picked = findPool(draft.poolId) ?? pool;
 	const samePool = picked.id === pool.id && !!live;
@@ -68,6 +120,14 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 
 	const viewOf = (id: number) => rateView(id, picked.mandate, picked.kind, tranches, total, baseApy);
 
+	// Each filter row only offers options that have assets under the other row's choice.
+	const chainList = CHAIN_LIST.filter((c) =>
+		POOLS.some((p) => p.chain === c && (catFilter === "all" || p.category === catFilter)),
+	);
+	const categoryList = CATEGORY_LIST.filter((c) =>
+		POOLS.some((p) => p.category === c.id && (chainFilter === "all" || p.chain === chainFilter)),
+	);
+
 	const shown = POOLS.filter(
 		(p) =>
 			(chainFilter === "all" || p.chain === chainFilter) &&
@@ -76,16 +136,14 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 
 	return createPortal(
 		<div
-			className={css.backdrop}
-			onClick={(e) => {
-				if (e.target === e.currentTarget) onClose();
-			}}
+			className={`${css.backdrop} ${closing ? css.closing : ""}`}
 		>
 			<div
 				className={css.modal}
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="picker-title"
+				data-fullscreen=""
 			>
 				<button
 					type="button"
@@ -125,30 +183,6 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 
 				<p className={css.label}>{t("Asset")}</p>
 				<div className={css.filters}>
-					<div className={css.chips} role="radiogroup" aria-label={t("Chain")}>
-						<button
-							type="button"
-							role="radio"
-							aria-checked={chainFilter === "all"}
-							className={`${css.chip} ${chainFilter === "all" ? css.chipOn : ""}`}
-							onClick={() => setChainFilter("all")}
-						>
-							{t("Chains")}
-						</button>
-						{CHAIN_LIST.map((c) => (
-							<button
-								key={c}
-								type="button"
-								role="radio"
-								aria-checked={chainFilter === c}
-								className={`${css.chip} ${chainFilter === c ? css.chipOn : ""}`}
-								onClick={() => setChainFilter(c)}
-							>
-								<ChainDot chain={c} size={16} />
-								{CHAINS[c].name}
-							</button>
-						))}
-					</div>
 					<div className={css.chips} role="radiogroup" aria-label={t("Asset type")}>
 						<button
 							type="button"
@@ -159,7 +193,7 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 						>
 							{t("Type")}
 						</button>
-						{CATEGORY_LIST.map((c) => (
+						{categoryList.map((c) => (
 							<button
 								key={c.id}
 								type="button"
@@ -169,6 +203,30 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 								onClick={() => setCatFilter(c.id)}
 							>
 								{t(c.label)}
+							</button>
+						))}
+					</div>
+					<div className={css.chips} role="radiogroup" aria-label={t("Chain")}>
+						<button
+							type="button"
+							role="radio"
+							aria-checked={chainFilter === "all"}
+							className={`${css.chip} ${chainFilter === "all" ? css.chipOn : ""}`}
+							onClick={() => setChainFilter("all")}
+						>
+							{t("Chains")}
+						</button>
+						{chainList.map((c) => (
+							<button
+								key={c}
+								type="button"
+								role="radio"
+								aria-checked={chainFilter === c}
+								className={`${css.chip} ${chainFilter === c ? css.chipOn : ""}`}
+								onClick={() => setChainFilter(c)}
+							>
+								<ChainDot chain={c} size={16} />
+								{CHAINS[c].name}
 							</button>
 						))}
 					</div>

@@ -7,7 +7,7 @@ import { fmtAmount, parseAmount } from "../../lib/format.ts";
 import { depositMessage, DEPOSIT_TOTAL_TON } from "../../lib/payloads.ts";
 import { ProtocolData } from "../../hooks/useProtocol.ts";
 import css from "./DepositPanel.module.css";
-import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
+import { trackMetrics, trackTxError } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
 import type { PanelHandle, PanelStatus } from "../DepositHero/types.ts";
 import { usePanelStatus } from "../DepositHero/usePanelStatus.ts";
@@ -77,6 +77,7 @@ export const DepositPanel = forwardRef<PanelHandle, Props>(function DepositPanel
 			setNote(t("Sent. Shares appear once the transaction reaches the contract - usually a few seconds."));
 			setTimeout(onDone, 6000);
 		} catch (e) {
+			trackTxError(e, "deposit", { chain: pool.chain, pool_id: pool.id, pool_name: pool.label, tranche: trancheId });
 			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
 		} finally {
 			setBusy(false);

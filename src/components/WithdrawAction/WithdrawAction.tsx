@@ -10,7 +10,7 @@ import { buildClaim, buildRequestWithdrawal } from "../../lib/solanaTx.ts";
 import type { EvmWallet } from "../../hooks/useEvmWallet.ts";
 import type { useSolanaWallet } from "../../hooks/useSolanaWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
-import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
+import { trackMetrics, trackTxError } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
 import css from "../DepositPanel/DepositPanel.module.css";
 import type { PanelHandle, PanelStatus } from "../DepositHero/types.ts";
@@ -170,6 +170,7 @@ export const WithdrawAction = forwardRef<PanelHandle, Props>(function WithdrawAc
 				setTimeout(onDone, 6000);
 			}
 		} catch (e) {
+			trackTxError(e, action === "claim" ? "claim" : "withdraw", { chain: pool.chain, pool_id: pool.id, pool_name: pool.label, tranche: trancheId });
 			const msg = e instanceof Error ? e.message : t("Transaction failed");
 			setNote(/reject|denied|cancel/i.test(msg) ? null : msg);
 		} finally {

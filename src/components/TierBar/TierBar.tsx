@@ -1,11 +1,31 @@
 import type { TierState } from "../../hooks/useTier.ts";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { POINTS_PER_USD_DAY, STARTER, TIERS } from "../../lib/tiers.ts";
 import css from "./TierBar.module.css";
 import { t } from "../../i18n/index.ts";
 
 function TierInfo({ current }: { current: string | null }) {
 	const id = useId();
+	const pop = useRef<HTMLDivElement>(null);
+
+	// Lock page scroll while the tiers popover is open, so the page behind it
+	// doesn't move under the finger.
+	useEffect(() => {
+		const el = pop.current;
+		if (!el) return;
+		const root = document.documentElement;
+		const lock = (on: boolean) => {
+			root.style.overflow = on ? "hidden" : "";
+			document.body.style.overflow = on ? "hidden" : "";
+		};
+		const onToggle = (e: Event) => lock((e as ToggleEvent).newState === "open");
+		el.addEventListener("toggle", onToggle);
+		return () => {
+			el.removeEventListener("toggle", onToggle);
+			lock(false);
+		};
+	}, []);
+
 	return (
 		<>
 			<button
@@ -20,7 +40,7 @@ function TierInfo({ current }: { current: string | null }) {
 					<path d="M8 7.2v4M8 4.6v.1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
 				</svg>
 			</button>
-			<div id={id} {...({ popover: "auto" } as object)} className={css.pop}>
+			<div ref={pop} id={id} {...({ popover: "auto" } as object)} className={css.pop}>
 				<div className={css.popHead}>
 					<p className={css.popTitle}>{t("Tiers")}</p>
 					<button

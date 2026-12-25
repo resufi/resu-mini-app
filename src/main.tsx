@@ -17,6 +17,7 @@ import { AccountPage } from "./components/Account/AccountPage.tsx";
 import { initAnalytics } from "./lib/analytics/initAnalytics.ts";
 import { useTelegram } from "./hooks/useTelegram.ts";
 import { useModalViewportLock } from "./hooks/useModalViewportLock.ts";
+import { useHorizontalWheel } from "./hooks/useHorizontalWheel.ts";
 import { TelegramAuthProvider } from "./providers/TelegramAuthProvider.tsx";
 import { initChartPalette } from "./lib/chartPalette.ts";
 import { TWA_RETURN_URL } from "./lib/site.ts";
@@ -44,6 +45,7 @@ function Root() {
     const lang = useLang();
     useTelegram();
     useModalViewportLock();
+    useHorizontalWheel();
 
     return (
         <TonConnectUIProvider
@@ -94,7 +96,7 @@ class ErrorBoundary extends React.Component<
     render() {
         if (this.state.error) {
             return (
-                <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111" }}>
+                <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111", background: "#fff", minHeight: "100dvh", boxSizing: "border-box" }}>
                     <h2>Something went wrong / Что-то пошло не так</h2>
                     <p style={{ wordBreak: "break-word" }}>{this.state.error.message}</p>
                 </div>
@@ -112,7 +114,7 @@ if (!crossmintApiKey || !authApiUrl) {
         !authApiUrl ? "VITE_AUTH_API_URL" : null,
     ].filter(Boolean);
     root.render(
-        <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111" }}>
+        <div style={{ padding: 24, fontFamily: "system-ui, sans-serif", color: "#111", background: "#fff", minHeight: "100dvh", boxSizing: "border-box" }}>
             <h2>Wallet service is not configured / Кошелёк не настроен</h2>
             <p>
                 {missing.join(", ")} is missing in the build environment. /

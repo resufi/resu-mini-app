@@ -66,3 +66,24 @@ export const trackMetrics = (args: IUseMetricsTrackerArgs) => {
 };
 
 export const useMetricsTracker = () => ({ trackMetrics });
+
+const REJECTED = /reject|denied|cancel|declin|user abort/i;
+
+/**
+ * One event for every failed transaction: "Transaction rejected" when the user
+ * declined in the wallet, "Transaction failed" otherwise. `action` is what was
+ * being sent (deposit, withdraw, claim, bridge…).
+ */
+export const trackTxError = (
+	error: unknown,
+	action: string,
+	ctx: Pick<IUseMetricsTrackerArgs, "chain" | "pool_id" | "pool_name"> & { tranche?: number },
+) => {
+	const message = error instanceof Error ? error.message : String(error);
+	const { tranche, ...rest } = ctx;
+	trackMetrics({
+		eventMessage: REJECTED.test(message) ? "Transaction rejected" : "Transaction failed",
+		...rest,
+		eventProperties: { action, tranche, error: message.slice(0, 200) },
+	});
+};

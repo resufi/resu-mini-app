@@ -11,7 +11,6 @@ import { useTier } from "../../hooks/useTier.ts";
 import { evmChain, EVM_CHAINS, valueDecimals } from "../../lib/evm.ts";
 import { POOLS, loadPool, type Pool } from "../../lib/pools.ts";
 import { useProtocol } from "../../hooks/useProtocol.ts";
-import tour from "../TourButton/TourButton.module.css";
 import chip from "../PoolControls/PoolControls.module.css";
 import { Logo } from "../Logo/Logo.tsx";
 import { LangSwitch } from "../LangSwitch/LangSwitch.tsx";
@@ -153,18 +152,6 @@ export function AccountPage() {
 					<LangSwitch />
 					<ThemeToggle />
 					<TourButton />
-					<a className={tour.button} href={link("/")} aria-label={t("Back to app")}>
-						<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-							<path
-								d="M19 12H5.5M11 6l-6 6 6 6"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="1.8"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							/>
-						</svg>
-					</a>
 				</span>
 			</header>
 

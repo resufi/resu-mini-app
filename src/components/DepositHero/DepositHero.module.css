@@ -1,13 +1,18 @@
 .hero {
 	background: var(--switch-bg);
 	border: 1px solid var(--line);
-	border-radius: 22px;
+	border-radius: 16px;
 	padding: 4px 14px 16px;
 	margin-bottom: 10px;
 }
 
+/* Same height as the pool picker (.pick) right below it. */
 .hero.compact {
+	box-sizing: border-box;
+	min-height: 60px;
 	padding-bottom: 4px;
+	display: flex;
+	align-items: center;
 }
 
 .compact .tabs {
@@ -202,6 +207,8 @@
 	background: var(--switch-bg);
 	border: 1px solid var(--line);
 	border-radius: 16px;
+	box-sizing: border-box;
+	min-height: 60px;
 	padding: 10px 12px;
 	margin-bottom: 10px;
 	font: inherit;
@@ -314,7 +321,7 @@
 
 .moreBody {
 	display: grid;
-	gap: var(--s6);
+	gap: var(--s4);
 	margin-top: var(--s3);
 }
 
@@ -333,6 +340,5 @@
 
 	.more:hover {
 		color: var(--fg);
-		border-color: var(--line);
 	}
 }

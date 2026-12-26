@@ -112,6 +112,7 @@
 	border: 1px solid var(--line);
 	border-radius: 16px;
 	box-shadow: 0 12px 40px color-mix(in srgb, #000 25%, transparent);
+	overscroll-behavior: contain;
 }
 
 .pop::backdrop {

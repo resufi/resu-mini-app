@@ -21,7 +21,7 @@ import {
 	usdgAuthTypedData,
 } from "../../lib/robinhoodZap.ts";
 import css from "../DepositPanel/DepositPanel.module.css";
-import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
+import { trackMetrics, trackTxError } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
 import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import { useBridgeQuote } from "../../hooks/useBridgeQuote.ts";
@@ -211,6 +211,7 @@ export const EvmPanel = forwardRef<PanelHandle, Props>(function EvmPanel(
 			sent(hash, done);
 			return true;
 		} catch (e) {
+			trackTxError(e, done, { chain: pool.chain, pool_id: pool.id, pool_name: pool.label, tranche: trancheId });
 			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
 		} finally {
 			setBusy(false);
@@ -296,6 +297,7 @@ export const EvmPanel = forwardRef<PanelHandle, Props>(function EvmPanel(
 			sent(hash, "Sent.");
 			track(amount);
 		} catch (e) {
+			trackTxError(e, "deposit", { chain: pool.chain, pool_id: pool.id, pool_name: pool.label, tranche: trancheId });
 			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
 		} finally {
 			setBusy(false);
@@ -332,6 +334,7 @@ export const EvmPanel = forwardRef<PanelHandle, Props>(function EvmPanel(
 			sent(hash, "Sent.");
 			track(amount);
 		} catch (e) {
+			trackTxError(e, "deposit", { chain: pool.chain, pool_id: pool.id, pool_name: pool.label, tranche: trancheId });
 			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
 		} finally {
 			setBusy(false);
@@ -384,6 +387,7 @@ export const EvmPanel = forwardRef<PanelHandle, Props>(function EvmPanel(
 			setTimeout(onDone, 2500);
 			setTimeout(refreshTon, 2500);
 		} catch (e) {
+			trackTxError(e, "bridge", { chain: pool.chain, pool_id: pool.id, pool_name: pool.label, tranche: trancheId });
 			setNote(e instanceof Error ? e.message : t("Transaction rejected"));
 		} finally {
 			setBusy(false);

@@ -69,7 +69,7 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 				onClick={() => void auth.openAuthModal()}
 			>
 				<TonMark size={16} />
-				{t("Connect wallet")}
+				{t("Connect")}
 			</button>
 		);
 	}

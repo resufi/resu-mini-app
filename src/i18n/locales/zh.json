@@ -39,6 +39,7 @@
 	"Claimed.": "已领取。",
 	"Classic": "经典",
 	"Close": "关闭",
+	"Connect": "连接",
 	"Connect Wallet": "连接钱包",
 	"Connect a Solana wallet to deposit. Pool state above is live from {network}.": "连接 Solana 钱包即可存款。上方资金池状态实时读取自 {network}。",
 	"Connect a wallet": "请连接钱包",

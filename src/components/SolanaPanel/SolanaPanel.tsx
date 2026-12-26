@@ -8,7 +8,7 @@ import type { useSolanaWallet } from "../../hooks/useSolanaWallet.ts";
 import type { ProtocolData } from "../../hooks/useProtocol.ts";
 import css from "../DepositPanel/DepositPanel.module.css";
 import pos from "../PositionsPanel/PositionsPanel.module.css";
-import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
+import { trackMetrics, trackTxError } from "../../hooks/useMetricsTracker.ts";
 import { t } from "../../i18n/index.ts";
 import type { PanelHandle, PanelStatus } from "../DepositHero/types.ts";
 import { usePanelStatus } from "../DepositHero/usePanelStatus.ts";
@@ -107,6 +107,7 @@ export const SolanaPanel = forwardRef<PanelHandle, Props>(function SolanaPanel(
 			onRawChange("");
 			setTimeout(onDone, 3000);
 		} catch (e) {
+			trackTxError(e, "deposit", { chain: "solana", pool_name: asset, tranche: trancheId });
 			const msg = e instanceof Error ? e.message : t("Transaction failed");
 			setNote(/reject|denied|cancel/i.test(msg) ? null : msg);
 		} finally {
@@ -204,6 +205,7 @@ export function SolanaPositions({
 			setNote(`${t(done)} · ${sig.slice(0, 8)}…`);
 			setTimeout(onDone, 3000);
 		} catch (e) {
+			trackTxError(e, done, { chain: "solana", pool_name: asset });
 			const msg = e instanceof Error ? e.message : t("Transaction failed");
 			setNote(/reject|denied|cancel/i.test(msg) ? null : msg);
 		} finally {

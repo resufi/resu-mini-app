@@ -162,8 +162,9 @@ function AuthorizedPills({
 				</button>
 				<button
 					type="button"
-					className={`${css.pill} ${css.evm}`}
+					className={`${css.pill} ${css.evm} ${auth.evmAddress ? "" : css.create}`}
 					title={auth.evmAddress ? `${t("Copy EVM address")} · ${auth.evmAddress}` : t("Create wallet")}
+					aria-label={auth.evmAddress ? undefined : t("Create wallet")}
 					onClick={() => (auth.evmAddress ? void copy("evm", auth.evmAddress) : auth.ensureKeystores())}
 				>
 					<EvmMark size={16} />
@@ -172,15 +173,16 @@ function AuthorizedPills({
 					) : auth.evmAddress ? (
 						<AddressLabel address={auth.evmAddress} />
 					) : (
-						t("Create")
+						<span className={css.createLabel}>{t("Create")}</span>
 					)}
 				</button>
 				<button
 					type="button"
-					className={`${css.pill} ${css.sol}`}
+					className={`${css.pill} ${css.sol} ${auth.solanaAddress ? "" : css.create}`}
 					title={
 						auth.solanaAddress ? `${t("Copy Solana address")} · ${auth.solanaAddress}` : t("Create wallet")
 					}
+					aria-label={auth.solanaAddress ? undefined : t("Create wallet")}
 					onClick={() =>
 						auth.solanaAddress ? void copy("sol", auth.solanaAddress) : auth.ensureKeystores()
 					}
@@ -191,7 +193,7 @@ function AuthorizedPills({
 					) : auth.solanaAddress ? (
 						<AddressLabel address={auth.solanaAddress} />
 					) : (
-						t("Create")
+						<span className={css.createLabel}>{t("Create")}</span>
 					)}
 				</button>
 			</span>

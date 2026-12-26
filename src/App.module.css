@@ -64,13 +64,9 @@
 		display: none;
 	}
 
-	.topbar {
-		flex-wrap: wrap;
-	}
-
 	.actions {
-		gap: 6px;
-		flex-wrap: wrap;
+		gap: 4px;
+		min-width: 0;
 		justify-content: flex-end;
 	}
 

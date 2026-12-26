@@ -123,55 +123,55 @@ export function AssetPicker({ pool, tierId, live, onClose, onConfirm, onCompare 
 					})}
 				</div>
 
-				<p className={css.label}>{t("Asset")}</p>
-				<div className={css.filters}>
-					<div className={css.chips} role="radiogroup" aria-label={t("Chain")}>
+				<p className={css.label}>{t("Asset type")}</p>
+				<div className={css.chips} role="radiogroup" aria-label={t("Asset type")}>
+					<button
+						type="button"
+						role="radio"
+						aria-checked={catFilter === "all"}
+						className={`${css.chip} ${catFilter === "all" ? css.chipOn : ""}`}
+						onClick={() => setCatFilter("all")}
+					>
+						{t("All")}
+					</button>
+					{CATEGORY_LIST.map((c) => (
 						<button
+							key={c.id}
 							type="button"
 							role="radio"
-							aria-checked={chainFilter === "all"}
-							className={`${css.chip} ${chainFilter === "all" ? css.chipOn : ""}`}
-							onClick={() => setChainFilter("all")}
+							aria-checked={catFilter === c.id}
+							className={`${css.chip} ${catFilter === c.id ? css.chipOn : ""}`}
+							onClick={() => setCatFilter(c.id)}
 						>
-							{t("Chains")}
+							{t(c.label)}
 						</button>
-						{CHAIN_LIST.map((c) => (
-							<button
-								key={c}
-								type="button"
-								role="radio"
-								aria-checked={chainFilter === c}
-								className={`${css.chip} ${chainFilter === c ? css.chipOn : ""}`}
-								onClick={() => setChainFilter(c)}
-							>
-								<ChainDot chain={c} size={16} />
-								{CHAINS[c].name}
-							</button>
-						))}
-					</div>
-					<div className={css.chips} role="radiogroup" aria-label={t("Asset type")}>
+					))}
+				</div>
+
+				<p className={css.label}>{t("Chain")}</p>
+				<div className={css.chips} role="radiogroup" aria-label={t("Chain")}>
+					<button
+						type="button"
+						role="radio"
+						aria-checked={chainFilter === "all"}
+						className={`${css.chip} ${chainFilter === "all" ? css.chipOn : ""}`}
+						onClick={() => setChainFilter("all")}
+					>
+						{t("All")}
+					</button>
+					{CHAIN_LIST.map((c) => (
 						<button
+							key={c}
 							type="button"
 							role="radio"
-							aria-checked={catFilter === "all"}
-							className={`${css.chip} ${catFilter === "all" ? css.chipOn : ""}`}
-							onClick={() => setCatFilter("all")}
+							aria-checked={chainFilter === c}
+							className={`${css.chip} ${chainFilter === c ? css.chipOn : ""}`}
+							onClick={() => setChainFilter(c)}
 						>
-							{t("Type")}
+							<ChainDot chain={c} size={16} />
+							{CHAINS[c].name}
 						</button>
-						{CATEGORY_LIST.map((c) => (
-							<button
-								key={c.id}
-								type="button"
-								role="radio"
-								aria-checked={catFilter === c.id}
-								className={`${css.chip} ${catFilter === c.id ? css.chipOn : ""}`}
-								onClick={() => setCatFilter(c.id)}
-							>
-								{t(c.label)}
-							</button>
-						))}
-					</div>
+					))}
 				</div>
 
 				<div className={css.list} role="radiogroup" aria-label={t("Asset")}>

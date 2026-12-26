@@ -183,6 +183,29 @@
 	.pair .short {
 		display: inline;
 	}
+
+	/* The header must stay one row next to the logo: "Create" becomes a plus. */
+	.pair .create .createLabel {
+		display: none;
+	}
+
+	.pair .create::after {
+		content: "+";
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1;
+	}
+}
+
+@media (max-width: 380px) {
+	/* Tightest phones: keep only the chain mark until an address exists. */
+	.pair .short {
+		display: none;
+	}
+
+	.pair .pill {
+		padding: 0 5px;
+	}
 }
 
 .pill:active {

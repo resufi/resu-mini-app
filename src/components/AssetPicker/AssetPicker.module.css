@@ -131,22 +131,11 @@
 	color: var(--muted);
 }
 
-.filters {
-	display: grid;
-	gap: 6px;
-	margin: 0 -20px 8px;
-}
-
 .chips {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
-	overflow-x: auto;
-	scrollbar-width: none;
-	padding: 0 20px;
-}
-
-.chips::-webkit-scrollbar {
-	display: none;
+	margin-bottom: 8px;
 }
 
 .chip {

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { ChainId } from "../../lib/chains.ts";
 import { CHAIN_BRAND } from "../../lib/chainBrand.ts";
 import { TonMark } from "../TonMark/TonMark.tsx";
@@ -45,9 +46,8 @@ const TON_BRAND = { bg: "#0098ea", fg: "#ffffff" };
 const SOLANA_BRAND = { bg: "#14151a", fg: "#ffffff" };
 
 function SolanaMark({ size }: { size: number }) {
-	const h = Math.round((size * 311.7) / 397.7);
 	return (
-		<svg viewBox="0 0 397.7 311.7" width={size} height={h} aria-hidden="true">
+		<svg viewBox="0 -43 397.7 397.7" width={size} height={size} aria-hidden="true">
 			<path
 				fill="currentColor"
 				d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7z"
@@ -64,6 +64,12 @@ function SolanaMark({ size }: { size: number }) {
 	);
 }
 
+/** Mark size that leaves an even margin, so the mark lands on whole pixels in the middle of the dot. */
+function markSize(dot: number, ratio: number): number {
+	const m = Math.round(dot * ratio);
+	return (dot - m) % 2 === 0 ? m : m + 1;
+}
+
 /** Small round chain mark: the badge that sits on the corner of an asset icon. */
 export function ChainDot({ chain, size = 16 }: { chain: ChainId; size?: number }) {
 	const evm = CHAIN_BRAND[chain];
@@ -71,19 +77,20 @@ export function ChainDot({ chain, size = 16 }: { chain: ChainId; size?: number }
 
 	let mark = null;
 	if (chain === "ton") {
-		mark = <TonMark size={Math.round(size * 0.62)} />;
+		mark = <TonMark size={markSize(size, 0.6)} />;
 	} else if (chain === "solana") {
-		mark = <SolanaMark size={Math.round(size * 0.6)} />;
+		mark = <SolanaMark size={markSize(size, 0.54)} />;
 	} else if (evm?.mono) {
 		mark = (
 			<span
 				className={css.maskMark}
 				aria-hidden="true"
-				style={{ maskImage: `url(${evm.mark})`, WebkitMaskImage: `url(${evm.mark})` }}
+				style={{ width: markSize(size, 0.6), height: markSize(size, 0.6), maskImage: `url(${evm.mark})`, WebkitMaskImage: `url(${evm.mark})` }}
 			/>
 		);
 	} else if (evm) {
-		mark = <img className={css.imgMark} src={evm.mark} alt="" width={size} height={size} />;
+		const m = markSize(size, 0.62);
+		mark = <img className={css.imgMark} src={evm.mark} alt="" width={m} height={m} />;
 	}
 
 	return (
@@ -97,17 +104,18 @@ export function ChainDot({ chain, size = 16 }: { chain: ChainId; size?: number }
 	);
 }
 
-/** Large asset circle with the chain badge tucked into its bottom-right corner. */
+/** Large asset circle; its chain badge, plus any protocol mark, overlap in the bottom-right corner. */
 export function AssetIcon({
 	asset,
 	chain,
 	size = 40,
 }: {
 	asset: string;
-	chain: ChainId;
+	chain?: ChainId;
 	size?: number;
 }) {
 	const brand = TOKEN_BRAND[asset];
+	const badge = Math.max(10, Math.round(size * 0.44));
 
 	return (
 		<span
@@ -131,14 +139,23 @@ export function AssetIcon({
 			) : (
 				<span className={css.glyph}>{asset.slice(0, 1).toUpperCase()}</span>
 			)}
-			{brand?.tag && (
-				<span className={css.tagSlot} style={{ width: size * 0.38, height: size * 0.38 }}>
-					<img className={css.tagImg} src={brand.tag} alt="" />
+			{(chain || brand?.tag) && (
+				<span
+					className={css.badges}
+					style={{ "--badge": `${badge}px` } as CSSProperties}
+				>
+					{brand?.tag && (
+						<span className={css.badge}>
+							<img className={css.tagImg} src={brand.tag} alt="" />
+						</span>
+					)}
+					{chain && (
+						<span className={css.badge}>
+							<ChainDot chain={chain} size={badge} />
+						</span>
+					)}
 				</span>
 			)}
-			<span className={css.chainSlot}>
-				<ChainDot chain={chain} size={Math.round(size * 0.46)} />
-			</span>
 		</span>
 	);
 }

@@ -515,7 +515,7 @@ export default function App() {
 					<LangSwitch />
 					<ThemeToggle />
 					<TourButton />
-					<NetworkControls />
+					<NetworkControls chain={pool.chain} />
 				</span>
 			</header>
 

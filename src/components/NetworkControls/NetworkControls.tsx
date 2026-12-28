@@ -6,17 +6,10 @@ import {
 	type WalletAuthContextValue,
 } from "../../providers/WalletAuthProvider.tsx";
 import { TonMark } from "../TonMark/TonMark.tsx";
+import { CHAIN_BRAND } from "../../lib/chainBrand.ts";
+import type { CSSProperties } from "react";
+import { CHAINS, type ChainId } from "../../lib/chains.ts";
 import css from "./NetworkControls.module.css";
-
-/** Shorter than shortAddress: three pills have to fit one mobile header row. */
-function tinyAddress(a: string): string {
-	return a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a;
-}
-
-/** Last four characters for narrow screens, where the full form does not fit. */
-function tailAddress(a: string): string {
-	return a.length > 4 ? `…${a.slice(-4)}` : a;
-}
 
 function EvmMark({ size = 16 }: { size?: number }) {
 	return (
@@ -52,7 +45,39 @@ function SolanaMark({ size = 16 }: { size?: number }) {
 	);
 }
 
-function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
+/** Network mark exactly as the web app draws it on its connect button. */
+function ChainMark({ chain }: { chain: ChainId }) {
+	if (chain === "ton") return <TonMark size={16} />;
+	if (chain === "solana") return <span className={css.solMark} aria-hidden="true" />;
+	const brand = CHAIN_BRAND[chain];
+	if (!brand) return null;
+	if (brand.mono) {
+		return (
+			<span
+				className={css.chainMask}
+				aria-hidden="true"
+				style={{ maskImage: `url(${brand.mark})`, WebkitMaskImage: `url(${brand.mark})` }}
+			/>
+		);
+	}
+	return <img className={css.chainMark} src={brand.mark} alt="" width={16} height={16} />;
+}
+
+/** TON keeps the TON Connect blue; other networks use their brand colours (Solana: --accent). */
+function chainButton(chain: ChainId): { className: string; style?: CSSProperties } {
+	if (chain === "ton") return { className: `${css.pill} ${css.ton}` };
+	const brand = CHAIN_BRAND[chain];
+	return {
+		className: `${css.pill} ${css.chainBtn}`,
+		style: brand ? ({ "--btn-bg": brand.bg, "--btn-fg": brand.fg } as CSSProperties) : undefined,
+	};
+}
+
+/** Address on the pill, shortened like the web app: EVM 0x1234…abcd, others 4…4. */
+const pillAddress = (chain: ChainId, a: string) =>
+	chain === "ton" || chain === "solana" ? `${a.slice(0, 4)}…${a.slice(-4)}` : `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+function TelegramAuthButton({ auth, chain }: { auth: WalletAuthContextValue; chain: ChainId }) {
 	if (auth.status === "unavailable") {
 		return <TonConnectButton />;
 	}
@@ -65,10 +90,10 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 		return (
 			<button
 				type="button"
-				className={`${css.pill} ${css.ton}`}
+				{...chainButton(chain)}
 				onClick={() => void auth.openAuthModal()}
 			>
-				<TonMark size={16} />
+				<ChainMark chain={chain} />
 				{t("Connect")}
 			</button>
 		);
@@ -96,15 +121,6 @@ function TelegramAuthButton({ auth }: { auth: WalletAuthContextValue }) {
 
 type CopyTarget = "ton" | "evm" | "sol";
 
-function AddressLabel({ address }: { address: string }) {
-	return (
-		<>
-			<span className={css.full}>{tinyAddress(address)}</span>
-			<span className={css.short}>{tailAddress(address)}</span>
-		</>
-	);
-}
-
 async function writeClipboard(value: string): Promise<boolean> {
 	try {
 		await navigator.clipboard.writeText(value);
@@ -117,8 +133,10 @@ async function writeClipboard(value: string): Promise<boolean> {
 
 function AuthorizedPills({
 	auth,
+	chain,
 }: {
 	auth: Extract<WalletAuthContextValue, { status: "authorized" }>;
+	chain: ChainId;
 }) {
 	const [copied, setCopied] = useState<CopyTarget | null>(null);
 	const [menu, setMenu] = useState(false);
@@ -146,52 +164,29 @@ function AuthorizedPills({
 		{ key: "sol", label: "Solana", address: auth.solanaAddress, mark: <SolanaMark size={16} /> },
 	];
 
+	const current =
+		chain === "ton"
+			? rows[0]
+			: chain === "solana"
+				? rows[2]
+				: { ...rows[1], label: CHAINS[chain].name };
+
 	return (
 		<span className={css.pairWrap} ref={wrapRef}>
 			<span className={css.pair} data-tour="wallet">
+				{/* One pill for the network of the pool in view, like the web app.
+				    Tapping it opens the menu with every wallet and Disconnect. */}
 				<button
 					type="button"
-					className={`${css.pill} ${css.ton}`}
-					title={t("Wallets")}
+					{...chainButton(chain)}
+					title={current.address ? `${current.label} · ${current.address}` : t("Create wallet")}
 					aria-haspopup="menu"
 					aria-expanded={menu}
 					onClick={() => setMenu((v) => !v)}
 				>
-					<TonMark size={16} />
-					<AddressLabel address={auth.tonAddress} />
-				</button>
-				<button
-					type="button"
-					className={`${css.pill} ${css.evm} ${auth.evmAddress ? "" : css.create}`}
-					title={auth.evmAddress ? `${t("Copy EVM address")} · ${auth.evmAddress}` : t("Create wallet")}
-					aria-label={auth.evmAddress ? undefined : t("Create wallet")}
-					onClick={() => (auth.evmAddress ? void copy("evm", auth.evmAddress) : auth.ensureKeystores())}
-				>
-					<EvmMark size={16} />
-					{copied === "evm" ? (
-						t("Copied")
-					) : auth.evmAddress ? (
-						<AddressLabel address={auth.evmAddress} />
-					) : (
-						<span className={css.createLabel}>{t("Create")}</span>
-					)}
-				</button>
-				<button
-					type="button"
-					className={`${css.pill} ${css.sol} ${auth.solanaAddress ? "" : css.create}`}
-					title={
-						auth.solanaAddress ? `${t("Copy Solana address")} · ${auth.solanaAddress}` : t("Create wallet")
-					}
-					aria-label={auth.solanaAddress ? undefined : t("Create wallet")}
-					onClick={() =>
-						auth.solanaAddress ? void copy("sol", auth.solanaAddress) : auth.ensureKeystores()
-					}
-				>
-					<SolanaMark size={16} />
-					{copied === "sol" ? (
-						t("Copied")
-					) : auth.solanaAddress ? (
-						<AddressLabel address={auth.solanaAddress} />
+					<ChainMark chain={chain} />
+					{current.address ? (
+						<span className="num">{pillAddress(chain, current.address)}</span>
 					) : (
 						<span className={css.createLabel}>{t("Create")}</span>
 					)}
@@ -250,7 +245,7 @@ function AuthorizedPills({
 	);
 }
 
-export function NetworkControls() {
+export function NetworkControls({ chain }: { chain: ChainId }) {
 	const auth = useWalletAuthContext();
 
 	// The mini app is TON-only: TON Connect is the only external wallet, in
@@ -259,10 +254,10 @@ export function NetworkControls() {
 	return (
 		<span className={css.controls}>
 			{auth.status === "authorized" ? (
-				<AuthorizedPills auth={auth} />
+				<AuthorizedPills auth={auth} chain={chain} />
 			) : (
 				<span className={css.wallet} data-tour="wallet">
-					<TelegramAuthButton auth={auth} />
+					<TelegramAuthButton auth={auth} chain={chain} />
 				</span>
 			)}
 		</span>

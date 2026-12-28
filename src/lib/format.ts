@@ -78,3 +78,10 @@ export function sharePrice(totalAssets: bigint, totalShares: bigint): string {
     const scaled = (totalAssets * 10000n) / totalShares;
     return `${scaled / 10000n}.${(scaled % 10000n).toString().padStart(4, '0')}`;
 }
+
+/** Keeps only digits and one decimal point; a comma becomes a point. */
+export function amountInput(value: string): string {
+	const s = value.replace(/,/g, ".").replace(/[^\d.]/g, "");
+	const dot = s.indexOf(".");
+	return dot === -1 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, "");
+}

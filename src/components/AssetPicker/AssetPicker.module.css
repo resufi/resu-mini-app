@@ -27,8 +27,7 @@
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
-	padding: 30px calc(20px + var(--tg-safe-right))
-		calc(16px + var(--tg-safe-bottom)) calc(20px + var(--tg-safe-left));
+	padding: 0;
 	background: color-mix(in srgb, var(--fg) 4%, var(--bg));
 	color: var(--fg);
 	/* Rounded top with a lit edge and a soft brand glow, so it reads as raised. */
@@ -97,6 +96,9 @@
 	line-height: 1;
 	left: auto;
 	right: calc(18px + var(--tg-safe-right));
+	z-index: 2;
+	/* Stays readable over content scrolling beneath it. */
+	background: color-mix(in srgb, var(--fg) 8%, var(--bg));
 	border-color: transparent;
 }
 
@@ -194,18 +196,40 @@
 	border-color: color-mix(in srgb, var(--brand) 55%, transparent);
 }
 
-.modal > * {
-	flex-shrink: 0;
+/* Everything above the buttons scrolls as one area. */
+.body {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+	padding: 30px calc(20px + var(--tg-safe-right)) 12px calc(20px + var(--tg-safe-left));
+}
+
+/* Buttons stay pinned to the bottom, with a fade so the list slides under them. */
+.foot {
+	flex: none;
+	position: relative;
+	padding: 4px calc(20px + var(--tg-safe-right)) calc(16px + var(--tg-safe-bottom))
+		calc(20px + var(--tg-safe-left));
+	background: inherit;
+}
+
+.foot::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 100%;
+	height: 20px;
+	background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--fg) 4%, var(--bg)));
+	pointer-events: none;
 }
 
 .list {
 	display: grid;
 	align-content: start;
 	gap: 4px;
-	flex: 1 1 0;
-	min-height: 0;
-	overflow-y: auto;
-	overscroll-behavior: contain;
 	margin: 0 -4px;
 	padding: 0 4px;
 }
@@ -287,7 +311,7 @@
 .confirm {
 	width: 100%;
 	height: 48px;
-	margin-top: 16px;
+	margin-top: 8px;
 	border: 1px solid var(--brand);
 	border-radius: 999px;
 	background: var(--brand);

@@ -1,3 +1,4 @@
+import { amountInput } from "../../lib/format.ts";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
@@ -471,7 +472,7 @@ export function BridgeModal({
 									placeholder="0"
 									value={amount}
 									onChange={(e) => {
-										setAmount(e.target.value);
+										setAmount(amountInput(e.target.value));
 										setError(null);
 									}}
 									aria-label={t("Amount")}

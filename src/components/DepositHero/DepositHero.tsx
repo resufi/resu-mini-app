@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { ChainId } from "../../lib/chains.ts";
-import { fmtAmount, parseAmount } from "../../lib/format.ts";
+import { fmtAmount, parseAmount, amountInput } from "../../lib/format.ts";
 import { t } from "../../i18n/index.ts";
 import { AssetIcon } from "../AssetPicker/AssetIcon.tsx";
 import type { PanelStatus } from "./types.ts";
@@ -147,7 +147,7 @@ export function DepositHero({
 								autoComplete="off"
 								placeholder="0"
 								value={raw}
-								onChange={(e) => onRawChange(e.target.value)}
+								onChange={(e) => onRawChange(amountInput(e.target.value))}
 							/>
 							<small>{symbol}</small>
 						</div>

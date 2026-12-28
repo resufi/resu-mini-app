@@ -23,15 +23,32 @@
 	object-fit: contain;
 }
 
-.tagSlot {
+.glyph {
+	color: var(--fg);
+}
+
+/* Chain badge and protocol mark share one corner, overlapping like a stack. */
+.badges {
 	position: absolute;
-	left: -1px;
-	bottom: -1px;
-	display: inline-grid;
-	place-items: center;
+	right: -2px;
+	bottom: -2px;
+	display: flex;
+	flex-direction: row;
+	line-height: 0;
+}
+
+.badge {
+	display: block;
+	flex: none;
+	width: var(--badge);
+	height: var(--badge);
 	border-radius: 50%;
 	overflow: hidden;
 	box-shadow: 0 0 0 2px var(--badge-ring, var(--bg));
+}
+
+.badge + .badge {
+	margin-left: calc(var(--badge) * -0.45);
 }
 
 .tagImg {
@@ -41,22 +58,8 @@
 	object-fit: cover;
 }
 
-.glyph {
-	color: var(--fg);
-}
-
-.chainSlot {
-	position: absolute;
-	right: -1px;
-	bottom: -1px;
-	display: inline-grid;
-	place-items: center;
-	border-radius: 50%;
-	box-shadow: 0 0 0 2px var(--badge-ring, var(--bg));
-}
-
 .chainDot {
-	display: inline-grid;
+	display: grid;
 	place-items: center;
 	flex: none;
 	border-radius: 50%;
@@ -65,8 +68,6 @@
 
 .maskMark {
 	display: block;
-	width: 58%;
-	height: 58%;
 	background: currentColor;
 	mask-position: center;
 	mask-repeat: no-repeat;
@@ -78,7 +79,5 @@
 
 .imgMark {
 	display: block;
-	width: 78%;
-	height: 78%;
 	object-fit: contain;
 }

@@ -153,6 +153,7 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 				>
 					×
 				</button>
+				<div className={css.body}>
 				<h2 id="picker-title" className={css.title}>
 					{t("Choose what to earn on")}
 				</h2>
@@ -270,6 +271,9 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 					})}
 				</div>
 
+				</div>
+
+				<div className={css.foot}>
 				<button
 					type="button"
 					className={css.confirm}
@@ -283,6 +287,7 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 				<button type="button" className={css.compare} onClick={onCompare}>
 					{t("Compare tier risks")}
 				</button>
+				</div>
 			</div>
 		</div>,
 		document.body,

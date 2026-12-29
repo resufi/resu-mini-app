@@ -18,6 +18,17 @@ export type PickerInfo = {
 	onPick: () => void;
 };
 
+/**
+ * Replaces the wallet-driven submit button while the wallet is not ready yet:
+ * "Connect Wallet", "Retry", or the next setup step. When set, the form stays
+ * visible and only the button changes.
+ */
+export type PrimaryAction = {
+	label: string;
+	disabled?: boolean;
+	onClick?: () => void;
+};
+
 type Props = {
 	tab: "deposit" | "withdraw";
 	onTab: (tab: "deposit" | "withdraw") => void;
@@ -32,14 +43,12 @@ type Props = {
 	topUpOpen: boolean;
 	onTopUp?: () => void;
 	picker: PickerInfo;
+	primary?: PrimaryAction | null;
 	onSubmit: () => void;
 	summary: { label: string; value: string }[];
 	note?: string | null;
-	moreOpen: boolean;
-	onMore: () => void;
 	children?: ReactNode;
 	extra?: ReactNode;
-	more?: ReactNode;
 };
 
 export function PickerButton({ picker }: { picker: PickerInfo }) {
@@ -80,14 +89,12 @@ export function DepositHero({
 	topUpOpen,
 	onTopUp,
 	picker,
+	primary,
 	onSubmit,
 	summary,
 	note,
-	moreOpen,
-	onMore,
 	children,
 	extra,
-	more,
 }: Props) {
 	const bal = status?.balance ?? null;
 	const dec = status?.decimals ?? 18n;
@@ -201,14 +208,25 @@ export function DepositHero({
 
 			{showForm && (
 				<>
-					<button
-						type="button"
-						className={css.btn}
-						disabled={!status || status.disabled}
-						onClick={onSubmit}
-					>
-						{status?.label ?? (tab === "deposit" ? t("Deposit") : t("Withdraw"))}
-					</button>
+					{primary ? (
+						<button
+							type="button"
+							className={css.btn}
+							disabled={!!primary.disabled}
+							onClick={primary.onClick}
+						>
+							{primary.label}
+						</button>
+					) : (
+						<button
+							type="button"
+							className={css.btn}
+							disabled={!status || status.disabled}
+							onClick={onSubmit}
+						>
+							{status?.label ?? (tab === "deposit" ? t("Deposit") : t("Withdraw"))}
+						</button>
+					)}
 
 					<div className={css.rows}>
 						{summary.map((row) => (
@@ -224,16 +242,6 @@ export function DepositHero({
 			)}
 
 			{extra}
-
-			<button
-				type="button"
-				className={css.more}
-				aria-expanded={moreOpen}
-				onClick={onMore}
-			>
-				{moreOpen ? t("Less details") : t("More details")} {moreOpen ? "⌃" : "⌄"}
-			</button>
-			{moreOpen && more && <div className={css.moreBody}>{more}</div>}
 		</>
 	);
 }

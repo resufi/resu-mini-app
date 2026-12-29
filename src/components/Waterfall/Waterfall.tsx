@@ -121,7 +121,7 @@ export function Waterfall({
 				</div>
 			</header>
 
-			<div className={s.stack} data-tour="tiers">
+			<div className={s.stack}>
 				{order.map((id) => {
 					const meta = TRANCHES[id];
 					const state = tranches[id];

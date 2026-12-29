@@ -116,54 +116,6 @@
 	color: var(--muted);
 }
 
-.tiers {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 6px;
-}
-
-.tier {
-	display: grid;
-	gap: 2px;
-	padding: 10px 8px;
-	font: inherit;
-	color: var(--fg);
-	background: var(--switch-bg);
-	border: 1.5px solid var(--line);
-	border-radius: 12px;
-	cursor: pointer;
-	text-align: center;
-	transition: border-color 120ms ease, background 120ms ease;
-}
-
-.tierOn {
-	border-color: color-mix(in srgb, var(--brand) 55%, transparent);
-	background: color-mix(in srgb, var(--brand) 16%, var(--bg));
-}
-
-.tierName {
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.tierRate {
-	font-family: var(--sans);
-	font-variant-numeric: tabular-nums;
-	font-size: 15px;
-	font-weight: 600;
-	letter-spacing: -0.01em;
-	color: var(--fg);
-}
-
-.tierOn .tierRate {
-	color: var(--brand-vivid);
-}
-
-.tierCap {
-	font-size: 11px;
-	color: var(--muted);
-}
-
 .chips {
 	display: flex;
 	flex-wrap: wrap;
@@ -328,27 +280,9 @@
 	transition-duration: 90ms;
 }
 
-.compare {
-	display: block;
-	margin: 8px auto 0;
-	padding: 6px 10px;
-	font: inherit;
-	font-size: 13px;
-	color: var(--muted);
-	background: none;
-	border: 0;
-	cursor: pointer;
-	text-decoration: underline;
-	text-underline-offset: 3px;
-}
-
 @media (hover: hover) and (pointer: fine) {
 	.corner:hover {
 		color: var(--fg);
-	}
-
-	.tier:not(.tierOn):hover {
-		border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
 	}
 
 	.item:not(:disabled):hover {
@@ -361,10 +295,6 @@
 
 	.confirm:hover {
 		opacity: 0.9;
-	}
-
-	.compare:hover {
-		color: var(--fg);
 	}
 }
 

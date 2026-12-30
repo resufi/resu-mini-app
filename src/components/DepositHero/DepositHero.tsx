@@ -122,7 +122,7 @@ export function DepositHero({
 						className={`${css.tab} ${tab === "deposit" ? css.tabOn : ""}`}
 						onClick={() => onTab("deposit")}
 					>
-						{t("Deposit")}
+						{t("Deposit funds")}
 					</button>
 					<button
 						type="button"
@@ -131,7 +131,7 @@ export function DepositHero({
 						className={`${css.tab} ${tab === "withdraw" ? css.tabOn : ""}`}
 						onClick={() => onTab("withdraw")}
 					>
-						{t("Withdraw")}
+						{t("Withdraw funds")}
 					</button>
 				</div>
 
@@ -217,7 +217,13 @@ export function DepositHero({
 							disabled={!status || status.disabled}
 							onClick={onSubmit}
 						>
-							{status?.label ?? (tab === "deposit" ? t("Deposit") : t("Withdraw"))}
+							{status?.label &&
+							status.label !== t("Deposit") &&
+							status.label !== t("Withdraw")
+								? status.label
+								: tab === "deposit"
+									? t("Deposit funds")
+									: t("Withdraw funds")}
 						</button>
 					)}
 

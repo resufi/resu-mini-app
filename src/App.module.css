@@ -2,7 +2,7 @@
 	max-width: 1040px;
 	margin: 0 auto;
 	padding: calc(var(--s5) + var(--tg-safe-top)) calc(var(--s5) + var(--tg-safe-right))
-		calc(96px + var(--tg-safe-bottom)) calc(var(--s5) + var(--tg-safe-left));
+		calc(108px + var(--tg-safe-bottom)) calc(var(--s5) + var(--tg-safe-left));
 }
 
 .topbar {
@@ -52,7 +52,7 @@
 @media (max-width: 560px) {
 	.page {
 		padding: calc(var(--s4) + var(--tg-safe-top)) calc(var(--s4) + var(--tg-safe-right))
-			calc(72px + var(--tg-safe-bottom)) calc(var(--s4) + var(--tg-safe-left));
+			calc(108px + var(--tg-safe-bottom)) calc(var(--s4) + var(--tg-safe-left));
 	}
 
 	.topbar {

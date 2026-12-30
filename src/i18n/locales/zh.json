@@ -381,5 +381,13 @@
 	"Check everything yourself": "一切亲自核查",
 	"Funds stay in an audited vault with an immutable mandate. Rules and contract addresses are right on the page.": "资金存放在经过审计、授权不可更改的保险库中。规则和合约地址就在页面上。",
 	"Start": "开始",
-	"You can replay the tour anytime from the ? button.": "随时可以通过 ? 按钮重新播放导览。"
+	"You can replay the tour anytime from the ? button.": "随时可以通过 ? 按钮重新播放导览。",
+	"USDT on TON → EVM / Solana wallet": "TON 上的 USDT → EVM / Solana 钱包",
+	"Deposit and withdraw between chains": "跨链充值与提现",
+	"Top up EVM / Solana wallet": "充值 EVM / Solana 钱包",
+	"USDT on TON arrives in your wallet on the other chain.": "TON 上的 USDT 会到达另一条链上的钱包。",
+	"USDT from EVM / Solana wallet → TON": "EVM / Solana 钱包中的 USDT → TON",
+	"Withdraw to TON": "提现到 TON",
+	"USDT from your EVM or Solana wallet comes back to TON.": "EVM 或 Solana 钱包中的 USDT 会回到 TON。",
+	"Tap to change asset": "点击更换资产"
 }

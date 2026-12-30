@@ -42,7 +42,6 @@ type Props = {
 	balanceText: string;
 	topUpOpen: boolean;
 	onTopUp?: () => void;
-	picker: PickerInfo;
 	primary?: PrimaryAction | null;
 	onSubmit: () => void;
 	summary: { label: string; value: string }[];
@@ -65,10 +64,7 @@ export function PickerButton({ picker }: { picker: PickerInfo }) {
 				<span className={css.t}>
 					{picker.asset} · {picker.chainName}
 				</span>
-				<span className={css.s}>
-					{t("{tier} tier", { tier: picker.tierName })}
-					{picker.rate ? ` · ${picker.rate}` : ""}
-				</span>
+				<span className={css.s}>{t("Tap to change asset")}</span>
 			</span>
 			<span className={css.ch}>{t("Change")} ⌄</span>
 		</button>
@@ -88,7 +84,6 @@ export function DepositHero({
 	balanceText,
 	topUpOpen,
 	onTopUp,
-	picker,
 	primary,
 	onSubmit,
 	summary,
@@ -203,8 +198,6 @@ export function DepositHero({
 					</>
 				)}
 			</section>
-
-			<PickerButton picker={picker} />
 
 			{showForm && (
 				<>

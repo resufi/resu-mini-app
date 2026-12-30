@@ -35,6 +35,7 @@ import { Footer } from "./components/Footer/Footer.tsx";
 import { Welcome } from "./components/Welcome/Welcome.tsx";
 import {
 	DepositHero,
+	PickerButton,
 	type PickerInfo,
 	type PrimaryAction,
 } from "./components/DepositHero/DepositHero.tsx";
@@ -502,6 +503,8 @@ export default function App() {
 				<TierBar state={tier} />
 			</div>
 
+			{hardGate === null && <PickerButton picker={picker} />}
+
 			{hardGate === null && (
 				<TrancheSwitch
 					selected={selected}
@@ -536,7 +539,6 @@ export default function App() {
 						? () => setFundingOpen((v) => !v)
 						: undefined
 				}
-				picker={picker}
 				primary={hardGate === null ? primary : null}
 				onSubmit={() =>
 					(tab === "deposit" ? depositRef : withdrawRef).current?.submit()

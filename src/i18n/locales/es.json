@@ -389,5 +389,13 @@
 	"Check everything yourself": "Compruébalo todo tú mismo",
 	"Funds stay in an audited vault with an immutable mandate. Rules and contract addresses are right on the page.": "Los fondos permanecen en una bóveda auditada con un mandato inmutable. Las reglas y direcciones de contratos están en la propia página.",
 	"Start": "Empezar",
-	"You can replay the tour anytime from the ? button.": "Puedes repetir el tour cuando quieras con el botón ?."
+	"You can replay the tour anytime from the ? button.": "Puedes repetir el tour cuando quieras con el botón ?.",
+	"USDT on TON → EVM / Solana wallet": "USDT en TON → cartera EVM / Solana",
+	"Deposit and withdraw between chains": "Depósito y retiro entre cadenas",
+	"Top up EVM / Solana wallet": "Recargar monedero EVM / Solana",
+	"USDT on TON arrives in your wallet on the other chain.": "Los USDT en TON llegan a tu monedero en la otra cadena.",
+	"USDT from EVM / Solana wallet → TON": "USDT de la cartera EVM / Solana → TON",
+	"Withdraw to TON": "Retirar a TON",
+	"USDT from your EVM or Solana wallet comes back to TON.": "Los USDT de tu monedero EVM o Solana vuelven a TON.",
+	"Tap to change asset": "Toca para cambiar el activo"
 }

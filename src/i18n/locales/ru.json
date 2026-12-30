@@ -492,5 +492,13 @@
 	"Check everything yourself": "Проверьте всё сами",
 	"Funds stay in an audited vault with an immutable mandate. Rules and contract addresses are right on the page.": "Средства лежат в проверенном аудите хранилище с неизменным мандатом. Правила и адреса контрактов — прямо на странице.",
 	"Start": "Начать",
-	"You can replay the tour anytime from the ? button.": "Тур можно запустить повторно в любой момент кнопкой ?."
+	"You can replay the tour anytime from the ? button.": "Тур можно запустить повторно в любой момент кнопкой ?.",
+	"USDT on TON → EVM / Solana wallet": "USDT в TON → кошелёк EVM / Solana",
+	"Deposit and withdraw between chains": "Ввод и вывод между сетями",
+	"Top up EVM / Solana wallet": "Пополнить кошелёк EVM / Solana",
+	"USDT on TON arrives in your wallet on the other chain.": "USDT в TON придут в кошелёк на другой сети.",
+	"USDT from EVM / Solana wallet → TON": "USDT из кошелька EVM / Solana → TON",
+	"Withdraw to TON": "Вывести в TON",
+	"USDT from your EVM or Solana wallet comes back to TON.": "USDT из кошелька EVM или Solana вернутся в TON.",
+	"Tap to change asset": "Нажмите, чтобы сменить актив"
 }

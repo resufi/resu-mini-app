@@ -49,9 +49,9 @@ const ACCOUNT_STEPS: DriveStep[] = [
 		element: '[data-tour="bridge"]',
 		data: { pad: 8, shape: 12 },
 		popover: {
-			title: "Deposit and withdraw",
+			title: "Deposit and withdraw between chains",
 			description:
-				"Top up in USDT on TON or another chain and it arrives in your EVM or Solana wallet; withdraw sends funds back the same way.",
+				"Move USDT between TON and your EVM or Solana wallet. Tranche deposits and withdrawals are on the Home tab.",
 		},
 	},
 	{

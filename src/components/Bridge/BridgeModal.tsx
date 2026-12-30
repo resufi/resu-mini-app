@@ -264,7 +264,7 @@ export function BridgeModal({
 				className={`${sc.modal} ${css.modal}`}
 				role="dialog"
 				aria-modal="true"
-				aria-label={mode === "deposit" ? t("Deposit") : t("Withdraw")}
+				aria-label={mode === "deposit" ? t("Top up wallet") : t("Withdraw to TON")}
 			>
 				<button
 					type="button"
@@ -277,7 +277,7 @@ export function BridgeModal({
 				</button>
 
 				<div className={sc.head}>
-					<h2 className={sc.title}>{mode === "deposit" ? t("Deposit") : t("Withdraw")}</h2>
+					<h2 className={sc.title}>{mode === "deposit" ? t("Top up wallet") : t("Withdraw to TON")}</h2>
 					<p className={sc.hint}>
 						{mode === "deposit"
 							? depositChain === "solana"

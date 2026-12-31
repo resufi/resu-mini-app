@@ -502,5 +502,15 @@
 	"USDT from EVM / Solana wallet → TON": "USDT из кошелька EVM / Solana → TON",
 	"Withdraw to TON": "Вывести в TON",
 	"USDT from your EVM or Solana wallet comes back to TON.": "USDT из кошелька EVM или Solana вернутся в TON.",
-	"Tap to change asset": "Нажмите, чтобы сменить актив"
+	"Tap to change asset": "Нажмите, чтобы сменить актив",
+	"min ${min}": "мин. ${min}",
+	"Minimum deposit: ${min}": "Минимальный депозит: ${min}",
+	"Deposits below the minimum are not sent.": "Депозиты ниже минимума не отправляются.",
+	"Minimum withdrawal: ${min}": "Минимальный вывод: ${min}",
+	"Withdrawals below the minimum are not sent.": "Выводы ниже минимума не отправляются.",
+	"Transfers from other networks are processed by a third-party provider Omniston (STON.fi). If you have any issues with a transfer, contact support.": "Переводы из других сетей обрабатывает сторонний провайдер Omniston (STON.fi). Если возникли проблемы с переводом, обратитесь в поддержку.",
+	"Only USDC on Solana": "Только USDC в сети Solana",
+	"Sending other tokens or from another network may lose your funds.": "Отправка других токенов или из другой сети может привести к потере средств.",
+	"Processing time": "Время обработки",
+	"A few minutes": "Несколько минут"
 }

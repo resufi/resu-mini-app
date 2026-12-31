@@ -391,5 +391,15 @@
 	"USDT from EVM / Solana wallet → TON": "EVM / Solana 钱包中的 USDT → TON",
 	"Withdraw to TON": "提现到 TON",
 	"USDT from your EVM or Solana wallet comes back to TON.": "EVM 或 Solana 钱包中的 USDT 会回到 TON。",
-	"Tap to change asset": "点击更换资产"
+	"Tap to change asset": "点击更换资产",
+	"min ${min}": "最低 ${min}",
+	"Minimum deposit: ${min}": "最低充值：${min}",
+	"Deposits below the minimum are not sent.": "低于最低金额的充值不会被发送。",
+	"Minimum withdrawal: ${min}": "最低提现：${min}",
+	"Withdrawals below the minimum are not sent.": "低于最低金额的提现不会被发送。",
+	"Transfers from other networks are processed by a third-party provider Omniston (STON.fi). If you have any issues with a transfer, contact support.": "来自其他网络的转账由第三方提供商 Omniston (STON.fi) 处理。如果转账遇到问题，请联系客服。",
+	"Only USDC on Solana": "仅限 Solana 上的 USDC",
+	"Sending other tokens or from another network may lose your funds.": "发送其他代币或从其他网络发送可能导致资金丢失。",
+	"Processing time": "处理时间",
+	"A few minutes": "几分钟"
 }

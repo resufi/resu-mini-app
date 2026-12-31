@@ -1,5 +1,5 @@
 import { amountInput } from "../../lib/format.ts";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import { useBridgeQuote } from "../../hooks/useBridgeQuote.ts";
@@ -19,9 +19,11 @@ import {
 	type BridgeTarget,
 	type EvmBridgeChain,
 } from "../../lib/bridge.ts";
+import type { ChainId } from "../../lib/chains.ts";
 import { t } from "../../i18n/index.ts";
 import { findPool } from "../../lib/pools.ts";
 import { fetchAssetBalance } from "../../lib/solana.ts";
+import { AssetIcon, ChainDot } from "../AssetPicker/AssetIcon.tsx";
 import sc from "./BridgeShell.module.css";
 import css from "./Bridge.module.css";
 
@@ -33,20 +35,124 @@ type Phase = "idle" | "signing" | "submitting" | "done";
  * Solana by a direct SPL transfer to the embedded wallet. EVM is always first. */
 type DepositChain = "evm" | "solana";
 
-function EvmIcon() {
+type ChainOption = {
+	key: string;
+	chain: ChainId;
+	name: string;
+	token: string;
+	evm: BridgeTarget | null;
+};
+
+const SOLANA_OPTION: ChainOption = {
+	key: "solana",
+	chain: "solana",
+	name: "Solana",
+	token: "USDC",
+	evm: null,
+};
+
+function TokenMark({ symbol, size = 28 }: { symbol: string; size?: number }) {
+	if (symbol === "USDC") return <AssetIcon asset="USDC" size={size} />;
 	return (
-		<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-			<path d="M12 2.8 18.6 12 12 15.6 5.4 12 12 2.8Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-			<path d="M5.6 13.4 12 17l6.4-3.6L12 21.4 5.6 13.4Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+		<span
+			className={css.tether}
+			style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}
+			aria-hidden="true"
+		>
+			₮
+		</span>
+	);
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+	return (
+		<svg
+			className={open ? `${css.chevron} ${css.chevronOpen}` : css.chevron}
+			viewBox="0 0 24 24"
+			width="18"
+			height="18"
+			aria-hidden="true"
+		>
+			<path d="m6.5 9.5 5.5 5.5 5.5-5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
 		</svg>
 	);
 }
 
-function SolanaIcon() {
+function CheckIcon() {
 	return (
-		<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-			<path d="M7.2 6.4h11.2l-2.4 2.4H4.8l2.4-2.4Zm-.6 4.4h11.2l2.4 2.4H6.6l-2.4-2.4Zm2.4 5.4h11.2l-2.4 2.4H6.6l2.4-2.4Z" fill="currentColor" />
+		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+			<path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
 		</svg>
+	);
+}
+
+function CopyIcon() {
+	return (
+		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+			<rect x="8.5" y="8.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+			<path d="M15.5 8.5V6.6a2 2 0 0 0-2-2H6.6a2 2 0 0 0-2 2v6.9a2 2 0 0 0 2 2h1.9" fill="none" stroke="currentColor" strokeWidth="1.7" />
+		</svg>
+	);
+}
+
+function WarnIcon() {
+	return (
+		<svg className={css.warnIcon} viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+			<path d="M12 3.2 22 19.6a1 1 0 0 1-.87 1.5H2.87a1 1 0 0 1-.87-1.5L12 3.2Z" fill="currentColor" />
+			<path d="M12 9.4v4.4" fill="none" stroke="var(--bg)" strokeWidth="1.9" strokeLinecap="round" />
+			<circle cx="12" cy="17" r="1.1" fill="var(--bg)" />
+		</svg>
+	);
+}
+
+function FactIcon({ kind }: { kind: "receive" | "impact" | "fees" | "slippage" | "time" }) {
+	let body: ReactNode;
+	if (kind === "receive") {
+		body = <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14" />;
+	} else if (kind === "impact") {
+		body = <path d="m4.5 16 4.8-4.8 3.6 3 6.6-7.2M15 7h4.5v4.5" />;
+	} else if (kind === "fees") {
+		body = <path d="M12 3.5v17M16 7.5c-.8-1.3-2.2-2-4-2-2 0-3.5 1-3.5 2.7 0 1.8 1.6 2.3 3.7 2.8 2.3.5 3.8 1.1 3.8 2.9 0 1.8-1.6 2.8-3.8 2.8-1.9 0-3.4-.7-4.2-2.2" />;
+	} else if (kind === "slippage") {
+		body = (
+			<>
+				<path d="M5.5 18.5 18.5 5.5" />
+				<circle cx="8" cy="8" r="2" />
+				<circle cx="16" cy="16" r="2" />
+			</>
+		);
+	} else {
+		body = (
+			<>
+				<circle cx="12" cy="12" r="8.5" />
+				<path d="M12 7.5V12l3 2" />
+			</>
+		);
+	}
+	return (
+		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+			{body}
+		</svg>
+	);
+}
+
+function Fact({
+	icon,
+	label,
+	value,
+	numeric,
+}: {
+	icon: ReactNode;
+	label: string;
+	value: ReactNode;
+	numeric?: boolean;
+}) {
+	return (
+		<div className={css.fact}>
+			<span className={css.factIcon}>{icon}</span>
+			<span className={css.factLabel}>{label}</span>
+			<span className={numeric ? `${css.factValue} num` : css.factValue}>{value}</span>
+		</div>
 	);
 }
 
@@ -84,15 +190,33 @@ export function BridgeModal({
 	const [doneUnits, setDoneUnits] = useState<string | null>(null);
 	const [depositChain, setDepositChain] = useState<DepositChain>("evm");
 	const [solanaBalance, setSolanaBalance] = useState<string | null>(null);
+	const [menuOpen, setMenuOpen] = useState(false);
+	const menuRef = useRef<HTMLDivElement>(null);
 
 	const solanaPool = findPool("solana-p0");
 	const solanaAddress = authorized?.solanaAddress ?? null;
 
 	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			if (menuOpen) {
+				setMenuOpen(false);
+				return;
+			}
+			onClose();
+		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [onClose]);
+	}, [menuOpen, onClose]);
+
+	useEffect(() => {
+		if (!menuOpen) return;
+		const onDown = (e: PointerEvent) => {
+			if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+		};
+		document.addEventListener("pointerdown", onDown);
+		return () => document.removeEventListener("pointerdown", onDown);
+	}, [menuOpen]);
 
 	const tonAddress = authorized?.tonAddress ?? null;
 	const evmAddress = authorized?.evmAddress ?? null;
@@ -169,6 +293,31 @@ export function BridgeModal({
 		setError(null);
 	}
 
+	const chainOptions: ChainOption[] = [
+		...targets.map((tg) => ({
+			key: tg.chain as string,
+			chain: tg.chain as ChainId,
+			name: tg.name,
+			token: tg.token,
+			evm: tg,
+		})),
+		...(mode === "deposit" ? [SOLANA_OPTION] : []),
+	];
+	const onSolana = mode === "deposit" && depositChain === "solana";
+	const selectedOption = chainOptions.find((o) => o.key === (onSolana ? "solana" : target.chain)) ?? chainOptions[0];
+
+	function selectOption(opt: ChainOption) {
+		setMenuOpen(false);
+		if (busy) return;
+		setError(null);
+		if (opt.key === "solana") {
+			setDepositChain("solana");
+			return;
+		}
+		setDepositChain("evm");
+		if (opt.evm) switchTarget(opt.evm.chain);
+	}
+
 	useEffect(() => {
 		let cancelled = false;
 		setSolanaBalance(null);
@@ -199,6 +348,7 @@ export function BridgeModal({
 
 	async function submit() {
 		if (!authorized || !quote || !canSubmit) return;
+		setMenuOpen(false);
 		if (mode === "deposit" && !evmAddress) {
 			authorized.ensureKeystores();
 			return;
@@ -238,21 +388,18 @@ export function BridgeModal({
 	const fee = quote ? quoteFeeUnits(quote) : 0n;
 	const balanceText =
 		balance === null ? "…" : `${formatAssetAmount(balance, decimals, 2)} ${inputAsset.meta.symbol}`;
+	const tokenSymbol = onSolana ? "USDC" : inputAsset.meta.symbol;
+	const tokenNetwork = onSolana ? "Solana" : mode === "deposit" ? "TON" : target.name;
 
-	const chainChips = (
-		<div className={css.chains} role="group" aria-label={t("Chain")}>
-			{targets.map((x) => (
-				<button
-					key={x.chain}
-					type="button"
-					className={x.chain === target.chain ? `${css.chain} ${css.chainOn}` : css.chain}
-					onClick={() => switchTarget(x.chain)}
-					disabled={busy || targets.length === 1}
-				>
-					{x.name} · {x.token}
-				</button>
-			))}
-		</div>
+	const copyButton = (text: string | null, key: "evm" | "solana") => (
+		<button
+			type="button"
+			className={copied === key ? `${css.copyBtn} ${css.copyBtnOn}` : css.copyBtn}
+			onClick={() => void copyText(text, key)}
+			aria-label={copied === key ? t("Copied") : t("Copy")}
+		>
+			{copied === key ? <CheckIcon /> : <CopyIcon />}
+		</button>
 	);
 
 	const body = (
@@ -348,19 +495,110 @@ export function BridgeModal({
 					</div>
 				) : (
 					<div className={css.body}>
-						{mode === "deposit" && depositChain === "solana" ? (
+						<div className={css.field}>
+							<span className={css.label}>{t("Token")}</span>
+							<div className={css.selectStatic}>
+								<TokenMark symbol={tokenSymbol} />
+								<span className={css.selectMain}>{tokenSymbol}</span>
+								<span className={css.selectSub}>{tokenNetwork}</span>
+							</div>
+						</div>
+
+						<div className={css.field}>
+							<div className={css.labelRow}>
+								<span className={css.label}>{t("Chain")}</span>
+								<span className={css.labelHint}>
+									{t("min ${min}", { min: `$${minUsd}` })}
+								</span>
+							</div>
+							<div className={css.selectWrap} ref={menuRef}>
+								<button
+									type="button"
+									className={css.selectBtn}
+									onClick={() => setMenuOpen((v) => !v)}
+									disabled={busy || chainOptions.length === 1}
+									aria-haspopup="listbox"
+									aria-expanded={menuOpen}
+								>
+									<ChainDot chain={selectedOption.chain} size={22} />
+									<span className={css.selectMain}>{selectedOption.name}</span>
+									<span className={css.selectSub}>{selectedOption.token}</span>
+									{chainOptions.length > 1 && <ChevronIcon open={menuOpen} />}
+								</button>
+								{menuOpen && (
+									<div className={css.menu} role="listbox" aria-label={t("Chain")}>
+										{chainOptions.map((opt) => {
+											const on = opt.key === selectedOption.key;
+											return (
+												<button
+													key={opt.key}
+													type="button"
+													role="option"
+													aria-selected={on}
+													className={on ? `${css.menuItem} ${css.menuItemOn}` : css.menuItem}
+													onClick={() => selectOption(opt)}
+												>
+													<ChainDot chain={opt.chain} size={20} />
+													<span className={css.selectMain}>{opt.name}</span>
+													<span className={css.menuToken}>{opt.token}</span>
+													{on && (
+														<span className={css.menuCheck}>
+															<CheckIcon />
+														</span>
+													)}
+												</button>
+											);
+										})}
+									</div>
+								)}
+							</div>
+						</div>
+
+						{onSolana ? (
+							<div className={css.warn}>
+								<WarnIcon />
+								<div className={css.warnBody}>
+									<span className={css.warnTitle}>{t("Only USDC on Solana")}</span>
+									<span className={css.warnText}>
+										{t("Sending other tokens or from another network may lose your funds.")}
+									</span>
+								</div>
+							</div>
+						) : (
+							<>
+								<div className={css.warn}>
+									<WarnIcon />
+									<div className={css.warnBody}>
+										<span className={css.warnTitle}>
+											{mode === "deposit"
+												? t("Minimum deposit: ${min}", { min: `$${MIN_BRIDGE_USD}` })
+												: t("Minimum withdrawal: ${min}", { min: `$${MIN_WITHDRAW_USD}` })}
+										</span>
+										<span className={css.warnText}>
+											{mode === "deposit"
+												? t("Deposits below the minimum are not sent.")
+												: t("Withdrawals below the minimum are not sent.")}
+										</span>
+									</div>
+								</div>
+								<div className={css.warn}>
+									<WarnIcon />
+									<div className={css.warnBody}>
+										<span className={css.warnText}>
+											{t("Transfers from other networks are processed by a third-party provider Omniston (STON.fi). If you have any issues with a transfer, contact support.")}
+										</span>
+									</div>
+								</div>
+							</>
+						)}
+
+						{onSolana ? (
 							<div className={css.field}>
 								<span className={css.label}>{t("Your Solana wallet")}</span>
 								{solanaAddress ? (
 									<div className={css.address}>
 										<span className={css.addressText}>{solanaAddress}</span>
-										<button
-											type="button"
-											className={css.copy}
-											onClick={() => void copyText(solanaAddress, "solana")}
-										>
-											{copied === "solana" ? t("Copied") : t("Copy")}
-										</button>
+										{copyButton(solanaAddress, "solana")}
 									</div>
 								) : (
 									<button
@@ -385,49 +623,13 @@ export function BridgeModal({
 							</div>
 						) : (
 							<>
-								{mode === "withdraw" && (
-									<>
-										<div className={css.field}>
-											<span className={css.label}>{t("Payment method")}</span>
-											<span className={css.value}>
-												{t("{token} on {chain} from your EVM wallet", {
-													token: inputAsset.meta.symbol,
-													chain: target.name,
-												})}
-											</span>
-										</div>
-
-										<div className={css.field}>
-											<span className={css.label}>{t("Token")}</span>
-											<span className={css.value}>
-												{inputAsset.meta.symbol} ({inputAsset.meta.display_name})
-											</span>
-										</div>
-									</>
-								)}
-
-								{mode === "deposit" ? (
-									chainChips
-								) : (
-									<div className={css.field}>
-										<span className={css.label}>{t("Chain")}</span>
-										{chainChips}
-									</div>
-								)}
-
 								{mode === "deposit" ? (
 									<div className={css.field}>
 										<span className={css.label}>{t("Your EVM wallet")}</span>
 										{evmAddress ? (
 											<div className={css.address}>
 												<span className={css.addressText}>{evmAddress}</span>
-												<button
-													type="button"
-													className={css.copy}
-													onClick={() => void copyText(evmAddress, "evm")}
-												>
-													{copied === "evm" ? t("Copied") : t("Copy")}
-												</button>
+												{copyButton(evmAddress, "evm")}
 											</div>
 										) : (
 											<button
@@ -463,129 +665,107 @@ export function BridgeModal({
 									</div>
 								)}
 
-						<div className={css.field}>
-							<span className={css.label}>{mode === "deposit" ? t("Amount to deposit") : t("Amount")}</span>
-							<div className={css.amountWrap}>
-								<input
-									className={`${css.input} num`}
-									inputMode="decimal"
-									placeholder="0"
-									value={amount}
-									onChange={(e) => {
-										setAmount(amountInput(e.target.value));
-										setError(null);
-									}}
-									aria-label={t("Amount")}
-									disabled={busy}
-								/>
-								<span className={css.symbol}>{inputAsset.meta.symbol}</span>
-							</div>
-							<div className={css.balanceRow}>
-								<span className="num">
-									{mode === "deposit" ? t("Balance on TON") : t("Balance")}: {balanceText}
-								</span>
+								<div className={css.field}>
+									<span className={css.label}>
+										{mode === "deposit" ? t("Amount to deposit") : t("Amount")}
+									</span>
+									<div className={css.amountWrap}>
+										<input
+											className={`${css.input} num`}
+											inputMode="decimal"
+											placeholder="0"
+											value={amount}
+											onChange={(e) => {
+												setAmount(amountInput(e.target.value));
+												setError(null);
+											}}
+											aria-label={t("Amount")}
+											disabled={busy}
+										/>
+										<span className={css.symbol}>{inputAsset.meta.symbol}</span>
+									</div>
+									<div className={css.balanceRow}>
+										<span className="num">
+											{mode === "deposit" ? t("Balance on TON") : t("Balance")}: {balanceText}
+										</span>
+										<button
+											type="button"
+											className={css.max}
+											disabled={busy || !balance || balance === "0"}
+											onClick={() =>
+												balance && setAmount(formatAssetInputAmount(balance, decimals))
+											}
+										>
+											{t("Max")}
+										</button>
+									</div>
+								</div>
+
+								{(amountError || quoteError) && (
+									<p className={css.error}>{amountError ?? quoteError}</p>
+								)}
+
+								<div className={css.facts}>
+									<Fact
+										icon={<FactIcon kind="receive" />}
+										label={t("You receive")}
+										value={
+											quote && !quoteLoading
+												? `${formatAssetAmount(quote.outputUnits, outputDecimals, 2)} ${outputAsset.meta.symbol}`
+												: "…"
+										}
+										numeric
+									/>
+									<Fact
+										icon={<FactIcon kind="impact" />}
+										label={t("Price impact")}
+										value={quote && !quoteLoading ? `${(impact * 100).toFixed(2)}%` : "…"}
+										numeric
+									/>
+									<Fact
+										icon={<FactIcon kind="fees" />}
+										label={t("Provider fees")}
+										value={
+											quote && !quoteLoading
+												? `${formatAssetAmount(fee, decimals, 4)} ${inputAsset.meta.symbol}`
+												: "…"
+										}
+										numeric
+									/>
+									<Fact
+										icon={<FactIcon kind="slippage" />}
+										label={t("Max slippage")}
+										value={t("Locked by quote")}
+									/>
+									<Fact
+										icon={<FactIcon kind="time" />}
+										label={t("Processing time")}
+										value={t("A few minutes")}
+									/>
+								</div>
+
+								{error && <p className={css.error}>{error}</p>}
+
 								<button
 									type="button"
-									className={css.max}
-									disabled={busy || !balance || balance === "0"}
-									onClick={() => balance && setAmount(formatAssetInputAmount(balance, decimals))}
+									className={css.submit}
+									disabled={!canSubmit}
+									onClick={() => void submit()}
 								>
-									{t("Max")}
+									{phase === "signing"
+										? t("Confirm in wallet…")
+										: phase === "submitting"
+											? mode === "deposit"
+												? t("Depositing…")
+												: t("Withdrawing…")
+											: mode === "deposit"
+												? t("Deposit")
+												: t("Withdraw")}
 								</button>
-							</div>
-						</div>
-
-						{(amountError || quoteError) && (
-							<p className={css.error}>{amountError ?? quoteError}</p>
+							</>
 						)}
-
-						{(quoteLoading || quote) && (
-							<div className={css.facts}>
-								<div className={css.fact}>
-									<span className={css.factLabel}>{t("You receive")}</span>
-									<span className={`${css.factValue} num`}>
-										{quote
-											? `${formatAssetAmount(quote.outputUnits, outputDecimals, 2)} ${outputAsset.meta.symbol}`
-											: "…"}
-									</span>
-								</div>
-								<div className={css.fact}>
-									<span className={css.factLabel}>{t("Price impact")}</span>
-									<span className={`${css.factValue} num`}>
-										{quote && !quoteLoading ? `${(impact * 100).toFixed(2)}%` : "…"}
-									</span>
-								</div>
-								<div className={css.fact}>
-									<span className={css.factLabel}>{t("Provider fees")}</span>
-									<span className={`${css.factValue} num`}>
-										{quote && !quoteLoading
-											? `${formatAssetAmount(fee, decimals, 4)} ${inputAsset.meta.symbol}`
-											: "…"}
-									</span>
-								</div>
-								<div className={css.fact}>
-									<span className={css.factLabel}>{t("Max slippage")}</span>
-									<span className={css.factValue}>{t("Locked by quote")}</span>
-								</div>
-							</div>
-						)}
-
-						{mode === "deposit" ? (
-								<p className={css.hint}>
-									{t("Min ${min} · arrives within a few minutes", { min: MIN_BRIDGE_USD })}
-								</p>
-							) : (
-								<ul className={css.warnings}>
-									<li>{t("Minimum withdrawal is ${min}", { min: MIN_WITHDRAW_USD })}</li>
-									<li>{t("Withdrawals are processed by a third-party provider and may take a few minutes.")}</li>
-								</ul>
-							)}
-
-						{error && <p className={css.error}>{error}</p>}
-
-						<button
-							type="button"
-							className={css.submit}
-							disabled={!canSubmit}
-							onClick={() => void submit()}
-						>
-							{phase === "signing"
-								? t("Confirm in wallet…")
-								: phase === "submitting"
-									? mode === "deposit"
-										? t("Depositing…")
-										: t("Withdrawing…")
-									: mode === "deposit"
-										? t("Deposit")
-										: t("Withdraw")}
-						</button>
-								</>
-						)}
-
-						{mode === "deposit" && (
-								<nav className={css.tabs} aria-label={t("Chain")}>
-									<button
-										type="button"
-										className={depositChain === "evm" ? `${css.tab} ${css.tabOn}` : css.tab}
-										onClick={() => setDepositChain("evm")}
-										aria-pressed={depositChain === "evm"}
-									>
-										<EvmIcon />
-										<span>EVM</span>
-									</button>
-									<button
-										type="button"
-										className={depositChain === "solana" ? `${css.tab} ${css.tabOn}` : css.tab}
-										onClick={() => setDepositChain("solana")}
-										aria-pressed={depositChain === "solana"}
-									>
-										<SolanaIcon />
-										<span>Solana</span>
-									</button>
-								</nav>
-							)}
-						</div>
-					)}
+					</div>
+				)}
 			</div>
 		</div>
 	);

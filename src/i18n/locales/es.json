@@ -399,5 +399,15 @@
 	"USDT from EVM / Solana wallet → TON": "USDT de la cartera EVM / Solana → TON",
 	"Withdraw to TON": "Retirar a TON",
 	"USDT from your EVM or Solana wallet comes back to TON.": "Los USDT de tu monedero EVM o Solana vuelven a TON.",
-	"Tap to change asset": "Toca para cambiar el activo"
+	"Tap to change asset": "Toca para cambiar el activo",
+	"min ${min}": "mín. ${min}",
+	"Minimum deposit: ${min}": "Depósito mínimo: ${min}",
+	"Deposits below the minimum are not sent.": "Los depósitos por debajo del mínimo no se envían.",
+	"Minimum withdrawal: ${min}": "Retiro mínimo: ${min}",
+	"Withdrawals below the minimum are not sent.": "Los retiros por debajo del mínimo no se envían.",
+	"Transfers from other networks are processed by a third-party provider Omniston (STON.fi). If you have any issues with a transfer, contact support.": "Las transferencias desde otras redes las procesa un proveedor externo, Omniston (STON.fi). Si tienes algún problema con una transferencia, contacta con soporte.",
+	"Only USDC on Solana": "Solo USDC en Solana",
+	"Sending other tokens or from another network may lose your funds.": "Enviar otros tokens o desde otra red puede hacer que pierdas tus fondos.",
+	"Processing time": "Tiempo de procesamiento",
+	"A few minutes": "Unos minutos"
 }

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTonConnectUI } from "@tonconnect/ui-react";
 import { DepositedTotal } from "./components/Account/DepositedTotal.tsx";
 
 import { BALANCED, TRANCHES } from "./lib/config.ts";
 import { fmtAmount, fmtBps, fmtDuration, parseAmount, shortAddress } from "./lib/format.ts";
 import { explorerAddressUrl } from "./lib/explorer.ts";
 import { useProtocol } from "./hooks/useProtocol.ts";
-import { hasApiKey } from "./lib/chain.ts";
-import { Waterfall, rateView } from "./components/Waterfall/Waterfall.tsx";
+import { rateView } from "./components/Waterfall/Waterfall.tsx";
 import { DepositPanel } from "./components/DepositPanel/DepositPanel.tsx";
-import { PositionsPanel } from "./components/PositionsPanel/PositionsPanel.tsx";
 import { Logo } from "./components/Logo/Logo.tsx";
 import { ChainNotReady } from "./components/ChainNotReady/ChainNotReady.tsx";
 import { NetworkControls } from "./components/NetworkControls/NetworkControls.tsx";
@@ -16,25 +15,31 @@ import { TourButton } from "./components/TourButton/TourButton.tsx";
 import { LangSwitch } from "./components/LangSwitch/LangSwitch.tsx";
 import { ThemeToggle } from "./components/ThemeToggle/ThemeToggle.tsx";
 import { recordPositions } from "./lib/positionHistory.ts";
-import { SolanaPanel, SolanaPositions } from "./components/SolanaPanel/SolanaPanel.tsx";
+import { SolanaPanel } from "./components/SolanaPanel/SolanaPanel.tsx";
 import { useTonAccount } from "./hooks/useTonAccount.ts";
 import { useSolanaWallet } from "./hooks/useSolanaWallet.ts";
 import { useEvmWallet } from "./hooks/useEvmWallet.ts";
 import { EvmPanel } from "./components/EvmPanel/EvmPanel.tsx";
-import { EvmPositions } from "./components/EvmPositions/EvmPositions.tsx";
-import { ConnectExplainer } from "./components/ConnectExplainer/ConnectExplainer.tsx";
+import { YieldHint } from "./components/YieldHint/YieldHint.tsx";
 import { CHAINS, saveChain } from "./lib/chains.ts";
 import { loadCategory, saveCategory } from "./lib/categories.ts";
 import { poolsOfCategory } from "./lib/pools.ts";
 import { useWalletAuthContext } from "./providers/WalletAuthProvider.tsx";
 import { evmChain, EVM_CHAINS, hasEmbeddedEvm, valueDecimals } from "./lib/evm.ts";
-import { findPool, loadPool, savePool, shareDecimalsOf, type Pool } from "./lib/pools.ts";
+import { findPool, loadPool, savePool, type Pool } from "./lib/pools.ts";
 import { navigate, parseRoute, useRoute } from "./lib/route.ts";
-import { DetailsSkeleton, FormSkeleton } from "./components/HeroSkeleton/HeroSkeleton.tsx";
+import { FormSkeleton } from "./components/HeroSkeleton/HeroSkeleton.tsx";
 import { TierBar } from "./components/TierBar/TierBar.tsx";
 import { useTier } from "./hooks/useTier.ts";
 import { Footer } from "./components/Footer/Footer.tsx";
-import { DepositHero, type PickerInfo } from "./components/DepositHero/DepositHero.tsx";
+import { Welcome } from "./components/Welcome/Welcome.tsx";
+import {
+	DepositHero,
+	PickerButton,
+	type PickerInfo,
+	type PrimaryAction,
+} from "./components/DepositHero/DepositHero.tsx";
+import { TrancheSwitch } from "./components/TrancheSwitch/TrancheSwitch.tsx";
 import {
 	sameStatus,
 	type PanelHandle,
@@ -73,13 +78,14 @@ export default function App() {
 	});
 	const solana = useSolanaWallet();
 	const evm = useEvmWallet(EVM_CHAINS[pool.chain] ?? evmChain("hyperevm"));
-	const { data, error, walletError, paused, loading, refresh, network } = useProtocol(
+	const { data, error, walletError, paused, refresh, network } = useProtocol(
 		pool,
 		pool.chain === "solana" ? solana.address : null,
 		pool.chain in EVM_CHAINS ? evm.address : null,
 	);
 	const wallet = useTonAccount();
 	const auth = useWalletAuthContext();
+	const [tonConnectUI] = useTonConnectUI();
 	const [selected, setSelected] = useState(BALANCED);
 	const chain = pool.chain;
 	const isEvm = chain in EVM_CHAINS;
@@ -91,7 +97,6 @@ export default function App() {
 	const [status, setStatusState] = useState<PanelStatus | null>(null);
 	const [wStatus, setWStatusState] = useState<PanelStatus | null>(null);
 	const [pickerOpen, setPickerOpen] = useState(false);
-	const [moreOpen, setMoreOpen] = useState(false);
 	const [fundingOpen, setFundingOpen] = useState(false);
 	const depositRef = useRef<PanelHandle>(null);
 	const withdrawRef = useRef<PanelHandle>(null);
@@ -219,94 +224,115 @@ export default function App() {
 	const rateHead = view ? t(view.caption).split(" · ")[0] : "";
 	const rateStr = view ? (/\d/.test(view.label) ? `${view.label} ${rateHead}` : rateHead) : "";
 
-	// What blocks the form, if anything.
-	let gate: ReactNode = null;
-	if (!CHAINS[chain].deployed) gate = <ChainNotReady chain={chain} />;
-	else if (!pool.deployed) gate = <NotDeployed pool={pool} />;
-	else if (!live && error)
-		gate = (
-			<p className={css.state}>
-				{error}{" "}
-				<button className={css.linkish} onClick={() => void refresh()}>
-					{t("Retry")}
-				</button>
-			</p>
-		);
-	else if (isEvm) {
-		if (auth.status !== "authorized") gate = <ConnectExplainer />;
-		else if (!auth.evmReady) {
-			if (auth.evmFunding && auth.evmAddress)
-				gate = (
-					<FundingCard
-						chain="EVM"
-						address={auth.evmAddress}
-						funding={auth.evmFunding}
-						onCheck={auth.ensureKeystores}
-					/>
-				);
-			else if (!auth.evmAddress)
-				gate = (
-					<KeyCard
-						title={t("Create your EVM wallet")}
-						text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
-						action={t("Create EVM wallet")}
-						onClick={auth.ensureKeystores}
-					/>
-				);
-			else
-				gate = (
-					<KeyCard
-						title={t("Finish setting up your wallet")}
-						text={t("Open the app in Telegram to finish creating your embedded wallets.")}
-						action={t("Continue")}
-						onClick={auth.ensureKeystores}
-					/>
-				);
-		} else if (!hasEmbeddedEvm(chain))
-			gate = (
-				<section className={css.gate}>
-					<p className={css.gateText}>
-						{t("The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.", {
-							chain: CHAINS[chain].name,
-						})}
-					</p>
-				</section>
-			);
-	} else if (isSolana) {
-		if (auth.status !== "authorized") gate = <ConnectExplainer />;
-		else if (!auth.solanaReady) {
-			if (auth.solanaFunding && auth.solanaAddress)
-				gate = (
-					<FundingCard
-						chain="Solana"
-						address={auth.solanaAddress}
-						funding={auth.solanaFunding}
-						onCheck={auth.ensureKeystores}
-					/>
-				);
-			else if (!auth.solanaAddress)
-				gate = (
-					<KeyCard
-						title={t("Create your Solana wallet")}
-						text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
-						action={t("Create Solana wallet")}
-						onClick={auth.ensureKeystores}
-					/>
-				);
-			else
-				gate = (
-					<KeyCard
-						title={t("Finish setting up your wallet")}
-						text={t("Open the app in Telegram to finish creating your embedded wallets.")}
-						action={t("Continue")}
-						onClick={auth.ensureKeystores}
-					/>
-				);
-		}
-	} else if (!wallet) gate = <ConnectExplainer />;
+	// A chain or pool that is not deployed replaces the whole form.
+	let hardGate: ReactNode = null;
+	if (!CHAINS[chain].deployed) hardGate = <ChainNotReady chain={chain} />;
+	else if (!pool.deployed) hardGate = <NotDeployed pool={pool} />;
 
-	const showForm =
+	// With the pool live the form is always shown; until the wallet can sign,
+	// the submit button becomes Connect Wallet (or the next setup step).
+	const connect = (): PrimaryAction => {
+		if (auth.status === "unavailable")
+			return { label: t("Connect Wallet"), onClick: () => void tonConnectUI.openModal() };
+		if (auth.status === "unauthorized")
+			return { label: t("Connect Wallet"), onClick: () => void auth.openAuthModal() };
+		if (auth.status === "error")
+			return { label: t("Retry"), onClick: () => void auth.retry() };
+		return { label: t("Connecting…"), disabled: true };
+	};
+
+	// What keeps the wallet from signing, if anything.
+	let gate: ReactNode = null;
+	let primary: PrimaryAction | null = null;
+	if (hardGate === null) {
+		if (!live && error) {
+			gate = <p className={css.state}>{error}</p>;
+			primary = { label: t("Retry"), onClick: () => void refresh() };
+		} else if (isEvm) {
+			if (auth.status !== "authorized") {
+				gate = auth.status === "error" ? <p className={css.state}>{auth.error.message}</p> : null;
+				primary = connect();
+			} else if (!auth.evmReady) {
+				if (auth.evmFunding && auth.evmAddress) {
+					gate = (
+						<FundingCard
+							chain="EVM"
+							address={auth.evmAddress}
+							funding={auth.evmFunding}
+							onCheck={auth.ensureKeystores}
+						/>
+					);
+					primary = { label: t("I topped up — check"), onClick: auth.ensureKeystores };
+				} else if (!auth.evmAddress) {
+					gate = (
+						<KeyCard
+							title={t("Create your EVM wallet")}
+							text={t("Your EVM wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on EVM networks.")}
+						/>
+					);
+					primary = { label: t("Create EVM wallet"), onClick: auth.ensureKeystores };
+				} else {
+					gate = (
+						<KeyCard
+							title={t("Finish setting up your wallet")}
+							text={t("Open the app in Telegram to finish creating your embedded wallets.")}
+						/>
+					);
+					primary = { label: t("Continue"), onClick: auth.ensureKeystores };
+				}
+			} else if (!hasEmbeddedEvm(chain))
+				gate = (
+					<section className={css.gate}>
+						<p className={css.gateText}>
+							{t("The embedded wallet does not support {chain} yet, so deposits on this network are unavailable in the mini app. Choose a pool on Arbitrum, Base or Robinhood Chain instead.", {
+								chain: CHAINS[chain].name,
+							})}
+						</p>
+					</section>
+				);
+		} else if (isSolana) {
+			if (auth.status !== "authorized") {
+				gate = auth.status === "error" ? <p className={css.state}>{auth.error.message}</p> : null;
+				primary = connect();
+			} else if (!auth.solanaReady) {
+				if (auth.solanaFunding && auth.solanaAddress) {
+					gate = (
+						<FundingCard
+							chain="Solana"
+							address={auth.solanaAddress}
+							funding={auth.solanaFunding}
+							onCheck={auth.ensureKeystores}
+						/>
+					);
+					primary = { label: t("I topped up — check"), onClick: auth.ensureKeystores };
+				} else if (!auth.solanaAddress) {
+					gate = (
+						<KeyCard
+							title={t("Create your Solana wallet")}
+							text={t("Your Solana wallet is created through Crossmint and restored when you open the app in Telegram with the same account. It is only needed to deposit on Solana.")}
+						/>
+					);
+					primary = { label: t("Create Solana wallet"), onClick: auth.ensureKeystores };
+				} else {
+					gate = (
+						<KeyCard
+							title={t("Finish setting up your wallet")}
+							text={t("Open the app in Telegram to finish creating your embedded wallets.")}
+						/>
+					);
+					primary = { label: t("Continue"), onClick: auth.ensureKeystores };
+				}
+			}
+		} else if (!wallet) {
+			primary = connect();
+		}
+	}
+
+	// The form is hidden only when the chain or pool itself is not available.
+	const showForm = hardGate === null;
+	const walletReady =
 		gate === null && live !== null && (!isEvm || !!evm.address) && (!isSolana || !!solana.address);
+	const hasWallet = isEvm ? !!evm.address : isSolana ? !!solana.address : !!wallet;
 
 	const curStatus = tab === "deposit" ? status : wStatus;
 	const symbol = curStatus?.symbol ?? (tab === "deposit" ? pool.asset : wSymbol);
@@ -317,10 +343,14 @@ export default function App() {
 		tab === "deposit"
 			? curStatus
 				? `${fmtAmount(curStatus.balance ?? 0n, 2, curStatus.decimals)} ${curStatus.symbol}`
-				: "…"
+				: hasWallet
+					? "…"
+					: "—"
 			: wPos
 				? `${fmtAmount(wValue, 2, wDec)} ${wSymbol}`
-				: t("Nothing to withdraw in this tier");
+				: hasWallet
+					? t("Nothing to withdraw in this tier")
+					: "—";
 
 	const wTyped = tab === "withdraw" && rawWithdraw ? parseAmount(rawWithdraw, wDec) : null;
 	const summary =
@@ -375,7 +405,7 @@ export default function App() {
 	};
 
 	const form =
-		showForm && live
+		walletReady && live
 			? tab === "deposit"
 				? isEvm
 					? (
@@ -445,63 +475,7 @@ export default function App() {
 				)
 			: null;
 
-	const extra = gate ?? (!live ? <FormSkeleton /> : null);
-
-	const more = live ? (
-		<>
-			<Waterfall
-				tranches={live.tranches}
-				headroom={live.headroom}
-				mandate={pool.mandate}
-				rate={live.rate}
-				baseApy={live.baseApy}
-				asset={pool.kind === "coupon" ? pool.unit : pool.asset}
-				decimals={valueDecimals(pool)}
-				kind={pool.kind}
-				priceFeed={pool.priceFeed}
-				underlying={pool.asset}
-				stock={pool.category === "stocks"}
-				selected={selected}
-				onSelect={selectTranche}
-			/>
-			{isEvm ? (
-				<EvmPositions data={live} pool={pool} wallet={evm} onDone={() => void refresh()} />
-			) : isSolana ? (
-				<SolanaPositions
-					data={live}
-					asset={pool.asset}
-					decimals={pool.decimals}
-					shareDecimals={shareDecimalsOf(pool)}
-					contracts={pool.solana}
-					wallet={solana}
-					onDone={() => void refresh()}
-				/>
-			) : (
-				<PositionsPanel
-					data={live}
-					withdrawDelay={live.vault.withdrawDelay}
-					asset={pool.asset}
-					unit={pool.unit}
-					decimals={pool.decimals}
-					shareDecimals={shareDecimalsOf(pool)}
-					onDone={() => void refresh()}
-				/>
-			)}
-			{live && (error || (chain === "ton" && !hasApiKey)) && (
-				<p className={`${css.state} small`}>
-					{error
-						? t("Couldn't read live data: {error}", { error })
-						: t("Public node is rate-limited, so reads are slow. A toncenter API key removes the limit.")}{" "}
-					<button className={css.linkish} onClick={() => void refresh()}>
-						{t("Refresh")}
-					</button>
-				</p>
-			)}
-			<Details vault={live.vault} pool={pool} loading={loading} />
-		</>
-	) : (
-		<DetailsSkeleton />
-	);
+	const extra = hardGate ?? gate ?? (!live ? <FormSkeleton /> : null);
 
 	return (
 		<div className={css.page}>
@@ -529,6 +503,23 @@ export default function App() {
 				<TierBar state={tier} />
 			</div>
 
+			{hardGate === null && <PickerButton picker={picker} />}
+
+			{hardGate === null && (
+				<TrancheSwitch
+					selected={selected}
+					onSelect={selectTranche}
+					tranches={live ? live.tranches : null}
+					mandate={pool.mandate}
+					kind={pool.kind}
+					baseApy={live ? live.baseApy : null}
+					headroom={live ? live.headroom : null}
+					rate={live ? live.rate : null}
+					asset={pool.kind === "coupon" ? pool.unit : pool.asset}
+					decimals={valueDecimals(pool)}
+				/>
+			)}
+
 			<DepositHero
 				tab={tab}
 				onTab={changeTab}
@@ -544,27 +535,36 @@ export default function App() {
 				balanceText={balanceText}
 				topUpOpen={fundingOpen}
 				onTopUp={
-					showForm && (isEvm || isSolana) ? () => setFundingOpen((v) => !v) : undefined
+					walletReady && (isEvm || isSolana)
+						? () => setFundingOpen((v) => !v)
+						: undefined
 				}
-				picker={picker}
+				primary={hardGate === null ? primary : null}
 				onSubmit={() =>
 					(tab === "deposit" ? depositRef : withdrawRef).current?.submit()
 				}
 				summary={summary}
 				note={note}
-				moreOpen={moreOpen}
-				onMore={() => setMoreOpen((v) => !v)}
 				extra={extra}
-				more={more}
 			>
 				{form}
 			</DepositHero>
+
+			{hardGate === null && (
+				<>
+					<YieldHint
+						kind={pool.kind}
+						asset={pool.asset}
+						stock={pool.category === "stocks"}
+					/>
+					{live && <Details vault={live.vault} pool={pool} />}
+				</>
+			)}
 
 			{pickerOpen && (
 				<AssetPicker
 					pool={pool}
 					tierId={selected}
-					live={live}
 					onClose={() => setPickerOpen(false)}
 					onConfirm={(p, id) => {
 						setPickerOpen(false);
@@ -574,98 +574,34 @@ export default function App() {
 							saveCategory(p.category);
 						}
 					}}
-					onCompare={() => {
-						setPickerOpen(false);
-						setMoreOpen(true);
-					}}
 				/>
 			)}
 
+			<p className={css.crossmint}>
+				<a
+					className={css.crossmintLink}
+					href={CROSSMINT_DOCS}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					<span>{t("EVM & Solana wallets")}</span>
+					<span className={css.crossmintSep} aria-hidden="true">·</span>
+					<span className={css.crossmintBrand}>{t("Powered by Crossmint")}</span>
+					<span className={css.crossmintArrow} aria-hidden="true">↗</span>
+				</a>
+			</p>
+
 			<Footer />
+			<Welcome />
 		</div>
 	);
 }
 
-const FUNDING_CHECK_INTERVAL_MS = 6000;
-
-function FundingCard({
-	chain,
-	address,
-	funding,
-	onCheck,
-}: {
-	chain: string;
-	address: string;
-	funding: WalletFunding;
-	onCheck: () => void;
-}) {
-	const [copied, setCopied] = useState(false);
-	useEffect(() => {
-		const id = window.setInterval(() => onCheck(), FUNDING_CHECK_INTERVAL_MS);
-		return () => window.clearInterval(id);
-	}, [onCheck]);
-
-	const copyAddress = async () => {
-		try {
-			await navigator.clipboard.writeText(address);
-			setCopied(true);
-			window.setTimeout(() => setCopied(false), 1500);
-		} catch {
-			// Clipboard may be unavailable; the address stays on screen.
-		}
-	};
-
-	return (
-		<section className={css.gate}>
-			<h2 className={css.gateTitle}>{t("Top up your wallet to use this transfer")}</h2>
-			<p className={css.gateText}>
-				{t(
-					"Send at least {amount} {asset} to your {chain} wallet to activate it. You can also send your deposit to the same address.",
-					{ amount: funding.amount, asset: funding.asset, chain },
-				)}
-			</p>
-			<div className={css.fundAddressRow}>
-				<code className={css.fundAddress}>{address}</code>
-				<button type="button" className={css.fundCopy} onClick={() => void copyAddress()}>
-					{copied ? t("Copied") : t("Copy address")}
-				</button>
-			</div>
-			<p className={css.gateText}>
-				{t("We check automatically once the top-up arrives.")}
-			</p>
-			<button type="button" className={css.gateBtn} onClick={onCheck}>
-				{t("I topped up — check")}
-			</button>
-		</section>
-	);
-}
-
-function KeyCard({
-	title,
-	text,
-	action,
-	onClick,
-}: {
-	title: string;
-	text: string;
-	action: string;
-	onClick: () => void;
-}) {
-	return (
-		<section className={css.gate}>
-			<h2 className={css.gateTitle}>{title}</h2>
-			<p className={css.gateText}>{text}</p>
-			<button type="button" className={css.gateBtn} onClick={onClick}>
-				{action}
-			</button>
-		</section>
-	);
-}
+const CROSSMINT_DOCS = "https://docs.crossmint.com/wallets/overview";
 
 function Details({
 	vault,
 	pool,
-	loading,
 }: {
 	pool: Pool;
 	vault: {
@@ -674,7 +610,6 @@ function Details({
 		principalDeposited: bigint;
 		cumulativeLoss: bigint;
 	};
-	loading: boolean;
 }) {
 	const m = pool.mandate;
 	return (
@@ -689,7 +624,7 @@ function Details({
 				})
 			}
 		>
-			<summary>{t("Rules and addresses")}{loading ? ` · ${t("refreshing")}` : ""}</summary>
+			<summary>{t("Rules and addresses")}</summary>
 
 			<dl className={css.facts}>
 				<div>
@@ -758,6 +693,66 @@ function Addr({ pool, addr }: { pool: Pool; addr: string | null }) {
 		>
 			<code>{shortAddress(addr)}</code>
 		</a>
+	);
+}
+
+const FUNDING_CHECK_INTERVAL_MS = 6000;
+
+function FundingCard({
+	chain,
+	address,
+	funding,
+	onCheck,
+}: {
+	chain: string;
+	address: string;
+	funding: WalletFunding;
+	onCheck: () => void;
+}) {
+	const [copied, setCopied] = useState(false);
+	useEffect(() => {
+		const id = window.setInterval(() => onCheck(), FUNDING_CHECK_INTERVAL_MS);
+		return () => window.clearInterval(id);
+	}, [onCheck]);
+
+	const copyAddress = async () => {
+		try {
+			await navigator.clipboard.writeText(address);
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		} catch {
+			// Clipboard may be unavailable; the address stays on screen.
+		}
+	};
+
+	return (
+		<section className={css.gate}>
+			<h2 className={css.gateTitle}>{t("Top up your wallet to use this transfer")}</h2>
+			<p className={css.gateText}>
+				{t(
+					"Send at least {amount} {asset} to your {chain} wallet to activate it. You can also send your deposit to the same address.",
+					{ amount: funding.amount, asset: funding.asset, chain },
+				)}
+			</p>
+			<div className={css.fundAddressRow}>
+				<code className={css.fundAddress}>{address}</code>
+				<button type="button" className={css.fundCopy} onClick={() => void copyAddress()}>
+					{copied ? t("Copied") : t("Copy address")}
+				</button>
+			</div>
+			<p className={css.gateText}>
+				{t("We check automatically once the top-up arrives.")}
+			</p>
+		</section>
+	);
+}
+
+function KeyCard({ title, text }: { title: string; text: string }) {
+	return (
+		<section className={css.gate}>
+			<h2 className={css.gateTitle}>{title}</h2>
+			<p className={css.gateText}>{text}</p>
+		</section>
 	);
 }
 

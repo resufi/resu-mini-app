@@ -2,7 +2,7 @@
 	max-width: 1040px;
 	margin: 0 auto;
 	padding: calc(var(--s5) + var(--tg-safe-top)) calc(var(--s5) + var(--tg-safe-right))
-		calc(96px + var(--tg-safe-bottom)) calc(var(--s5) + var(--tg-safe-left));
+		calc(108px + var(--tg-safe-bottom)) calc(var(--s5) + var(--tg-safe-left));
 }
 
 .topbar {
@@ -52,7 +52,7 @@
 @media (max-width: 560px) {
 	.page {
 		padding: calc(var(--s4) + var(--tg-safe-top)) calc(var(--s4) + var(--tg-safe-right))
-			calc(72px + var(--tg-safe-bottom)) calc(var(--s4) + var(--tg-safe-left));
+			calc(108px + var(--tg-safe-bottom)) calc(var(--s4) + var(--tg-safe-left));
 	}
 
 	.topbar {
@@ -82,6 +82,40 @@
 	color: var(--muted);
 }
 
+.addrLink {
+	color: inherit;
+	text-decoration: none;
+}
+
+.crossmint {
+	display: flex;
+	justify-content: center;
+	margin: var(--s4) 0 0;
+	font-size: 12px;
+}
+
+.crossmintLink {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--muted);
+	text-decoration: none;
+}
+
+.crossmintBrand {
+	font-weight: 500;
+	color: var(--fg);
+}
+
+.crossmintSep {
+	opacity: 0.6;
+}
+
+.crossmintArrow {
+	font-size: 11px;
+	line-height: 1;
+}
+
 .linkish {
 	padding: 0;
 	font: inherit;
@@ -94,10 +128,7 @@
 }
 
 .details {
-	/* + the 16px gap of the details list above = 24px, same as below the line */
-	margin-top: var(--s2);
-	padding-top: var(--s5);
-	border-top: 1px solid var(--line);
+	margin-top: var(--s4);
 	font-size: 13px;
 }
 
@@ -157,11 +188,6 @@
 }
 
 
-.addrLink {
-	color: inherit;
-	text-decoration: none;
-}
-
 @media (hover: hover) and (pointer: fine) {
 	.linkish:hover {
 		color: var(--brand);
@@ -170,6 +196,10 @@
 	.addrLink:hover code {
 		text-decoration: underline;
 		text-underline-offset: 3px;
+	}
+
+	.crossmintLink:hover .crossmintBrand {
+		color: var(--brand);
 	}
 }
 

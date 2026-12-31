@@ -174,7 +174,7 @@ export function AccountPage() {
 			<div className={css.grid}>
 				<TierCard state={tier} address={primary} addresses={pointAddresses} />
 
-				<section className={`${css.card} ${css.wide}`} aria-label={t("Deposit and withdraw")} data-tour="bridge">
+				<section className={`${css.card} ${css.wide}`} aria-label={t("Deposit and withdraw between chains")} data-tour="bridge">
 					<div className={css.bridge}>
 						<BridgeActions onGoToChain={goToBridgeChain} />
 					</div>

@@ -53,16 +53,17 @@ type Props = {
 	evm: EvmWallet;
 };
 
-const ORDER: ChainId[] = ["solana", "base", "robinhood", "hyperevm", "arbitrum", "monad", "ton"];
+const ORDER: ChainId[] = ["ton", "solana", "base", "robinhood", "hyperevm", "arbitrum", "monad"];
 const LIVE = new Set(POOLS.filter((p) => p.deployed).map((p) => p.chain));
 
 // The mini app is TON-only: the TON wallet is connected through TON Connect and
 // the EVM and Solana accounts are Crossmint embedded wallets tied to the same
 // TON session, so Solana is always listed.
 const ROWS = [
+	"ton" as ChainId,
 	"solana" as ChainId,
-	...ORDER.filter((c) => c !== "solana" && LIVE.has(c)),
-	...[...LIVE].filter((c) => c !== "solana" && !ORDER.includes(c)),
+	...ORDER.filter((c) => c !== "ton" && c !== "solana" && LIVE.has(c)),
+	...[...LIVE].filter((c) => c !== "ton" && c !== "solana" && !ORDER.includes(c)),
 ].map((id) => ({
 	id,
 	name: CHAINS[id].name,
@@ -97,7 +98,7 @@ export function WalletsCard({ ton, solana, evm }: Props) {
 				style={{ background: brand?.bg, color: brand?.fg }}
 				onClick={open}
 			>
-				{auth.status === "authorized" ? t("Create wallet") : t("Connect")}
+				{id === "ton" ? t("Connect") : t("Create")}
 			</button>
 		);
 	}

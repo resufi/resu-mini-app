@@ -18,6 +18,17 @@ export type PickerInfo = {
 	onPick: () => void;
 };
 
+/**
+ * Replaces the wallet-driven submit button while the wallet is not ready yet:
+ * "Connect Wallet", "Retry", or the next setup step. When set, the form stays
+ * visible and only the button changes.
+ */
+export type PrimaryAction = {
+	label: string;
+	disabled?: boolean;
+	onClick?: () => void;
+};
+
 type Props = {
 	tab: "deposit" | "withdraw";
 	onTab: (tab: "deposit" | "withdraw") => void;
@@ -31,15 +42,12 @@ type Props = {
 	balanceText: string;
 	topUpOpen: boolean;
 	onTopUp?: () => void;
-	picker: PickerInfo;
+	primary?: PrimaryAction | null;
 	onSubmit: () => void;
 	summary: { label: string; value: string }[];
 	note?: string | null;
-	moreOpen: boolean;
-	onMore: () => void;
 	children?: ReactNode;
 	extra?: ReactNode;
-	more?: ReactNode;
 };
 
 export function PickerButton({ picker }: { picker: PickerInfo }) {
@@ -56,10 +64,7 @@ export function PickerButton({ picker }: { picker: PickerInfo }) {
 				<span className={css.t}>
 					{picker.asset} · {picker.chainName}
 				</span>
-				<span className={css.s}>
-					{t("{tier} tier", { tier: picker.tierName })}
-					{picker.rate ? ` · ${picker.rate}` : ""}
-				</span>
+				<span className={css.s}>{t("Tap to change asset")}</span>
 			</span>
 			<span className={css.ch}>{t("Change")} ⌄</span>
 		</button>
@@ -79,15 +84,12 @@ export function DepositHero({
 	balanceText,
 	topUpOpen,
 	onTopUp,
-	picker,
+	primary,
 	onSubmit,
 	summary,
 	note,
-	moreOpen,
-	onMore,
 	children,
 	extra,
-	more,
 }: Props) {
 	const bal = status?.balance ?? null;
 	const dec = status?.decimals ?? 18n;
@@ -120,7 +122,7 @@ export function DepositHero({
 						className={`${css.tab} ${tab === "deposit" ? css.tabOn : ""}`}
 						onClick={() => onTab("deposit")}
 					>
-						{t("Deposit")}
+						{t("Deposit funds")}
 					</button>
 					<button
 						type="button"
@@ -129,7 +131,7 @@ export function DepositHero({
 						className={`${css.tab} ${tab === "withdraw" ? css.tabOn : ""}`}
 						onClick={() => onTab("withdraw")}
 					>
-						{t("Withdraw")}
+						{t("Withdraw funds")}
 					</button>
 				</div>
 
@@ -197,18 +199,33 @@ export function DepositHero({
 				)}
 			</section>
 
-			<PickerButton picker={picker} />
-
 			{showForm && (
 				<>
-					<button
-						type="button"
-						className={css.btn}
-						disabled={!status || status.disabled}
-						onClick={onSubmit}
-					>
-						{status?.label ?? (tab === "deposit" ? t("Deposit") : t("Withdraw"))}
-					</button>
+					{primary ? (
+						<button
+							type="button"
+							className={css.btn}
+							disabled={!!primary.disabled}
+							onClick={primary.onClick}
+						>
+							{primary.label}
+						</button>
+					) : (
+						<button
+							type="button"
+							className={css.btn}
+							disabled={!status || status.disabled}
+							onClick={onSubmit}
+						>
+							{status?.label &&
+							status.label !== t("Deposit") &&
+							status.label !== t("Withdraw")
+								? status.label
+								: tab === "deposit"
+									? t("Deposit funds")
+									: t("Withdraw funds")}
+						</button>
+					)}
 
 					<div className={css.rows}>
 						{summary.map((row) => (
@@ -224,16 +241,6 @@ export function DepositHero({
 			)}
 
 			{extra}
-
-			<button
-				type="button"
-				className={css.more}
-				aria-expanded={moreOpen}
-				onClick={onMore}
-			>
-				{moreOpen ? t("Less details") : t("More details")} {moreOpen ? "⌃" : "⌄"}
-			</button>
-			{moreOpen && more && <div className={css.moreBody}>{more}</div>}
 		</>
 	);
 }

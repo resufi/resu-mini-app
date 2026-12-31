@@ -5,19 +5,10 @@ import { CHAINS, type ChainId } from "../../lib/chains.ts";
 import { CATEGORIES, findCategory, type CategoryId } from "../../lib/categories.ts";
 import { POOLS, findPool, type Pool } from "../../lib/pools.ts";
 import { hasEmbeddedEvm } from "../../lib/evm.ts";
-import type { TrancheState } from "../../lib/chain.ts";
-import type { ProtocolData } from "../../hooks/useProtocol.ts";
-import { rateView } from "../Waterfall/Waterfall.tsx";
 import { AssetIcon, ChainDot } from "./AssetIcon.tsx";
 import { t } from "../../i18n/index.ts";
 import { trackMetrics } from "../../hooks/useMetricsTracker.ts";
 import css from "./AssetPicker.module.css";
-
-const EMPTY: TrancheState[] = [
-	{ totalAssets: 0n, totalShares: 0n },
-	{ totalAssets: 0n, totalShares: 0n },
-	{ totalAssets: 0n, totalShares: 0n },
-];
 
 const CHAIN_ORDER: ChainId[] = [
 	"ton",
@@ -42,16 +33,14 @@ const notReady = (p: Pool): boolean => unavailable(p) || !p.deployed;
 type Props = {
 	pool: Pool;
 	tierId: number;
-	live: ProtocolData | null;
 	onClose: () => void;
 	onConfirm: (pool: Pool, tierId: number) => void;
-	onCompare: () => void;
 };
 
 /** Must match the .closing transition in AssetPicker.module.css. */
 const LEAVE_MS = 260;
 
-export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: confirm, onCompare: compare }: Props) {
+export function AssetPicker({ pool, tierId, onClose: close, onConfirm: confirm }: Props) {
 	// Every way out plays the slide-down first, then hands over to the parent.
 	const [closing, setClosing] = useState(false);
 	const leaving = useRef(false);
@@ -65,7 +54,7 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 	};
 	const track = (eventMessage: string, eventProperties?: Record<string, unknown>) =>
 		trackMetrics({ eventMessage, chain: pool.chain, pool_id: pool.id, pool_name: pool.label, eventProperties });
-	const closedVia = (via: "close" | "confirm" | "compare", extra?: Record<string, unknown>) =>
+	const closedVia = (via: "close" | "confirm", extra?: Record<string, unknown>) =>
 		track("Asset picker closed", { via, ...extra });
 
 	const onClose = () => leave(() => {
@@ -82,17 +71,12 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 		});
 		confirm(p, id);
 	});
-	const onCompare = () => leave(() => {
-		closedVia("compare");
-		compare();
-	});
-
 	// Once per opening.
 	useEffect(() => {
 		track("Asset picker opened", { tier: TRANCHES[tierId].name });
 	}, []);
 
-	const [draft, setDraft] = useState({ poolId: pool.id, tier: tierId });
+	const [draftPool, setDraftPool] = useState(pool.id);
 	const [chainFilter, setChainFilterState] = useState<ChainId | "all">("all");
 	const [catFilter, setCatFilterState] = useState<CategoryId | "all">("all");
 	const setChainFilter = (v: ChainId | "all") => {
@@ -112,13 +96,7 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 		return () => window.removeEventListener("keydown", onKey);
 	});
 
-	const picked = findPool(draft.poolId) ?? pool;
-	const samePool = picked.id === pool.id && !!live;
-	const tranches = samePool && live ? live.tranches : EMPTY;
-	const total = tranches.reduce((s, x) => s + x.totalAssets, 0n);
-	const baseApy = samePool && live ? live.baseApy : null;
-
-	const viewOf = (id: number) => rateView(id, picked.mandate, picked.kind, tranches, total, baseApy);
+	const picked = findPool(draftPool) ?? pool;
 
 	// Each filter row only offers options that have assets under the other row's choice.
 	const chainList = CHAIN_LIST.filter((c) =>
@@ -157,30 +135,6 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 				<h2 id="picker-title" className={css.title}>
 					{t("Choose what to earn on")}
 				</h2>
-
-				<p className={css.label}>{t("Risk tier")}</p>
-				<div className={css.tiers}>
-					{[2, 1, 0].map((id) => {
-						const view = viewOf(id);
-						const head = t(view.caption).split(" · ")[0];
-						const on = draft.tier === id;
-						return (
-							<button
-								key={id}
-								type="button"
-								className={`${css.tier} ${on ? css.tierOn : ""}`}
-								aria-pressed={on}
-								onClick={() => setDraft((d) => ({ ...d, tier: id }))}
-							>
-								<span className={css.tierName}>{t(TRANCHES[id].name)}</span>
-								<span className={css.tierRate}>
-									{/\d/.test(view.label) ? view.label : "-"}
-								</span>
-								<span className={css.tierCap}>{head}</span>
-							</button>
-						);
-					})}
-				</div>
 
 				<p className={css.label}>{t("Asset type")}</p>
 				<div className={css.chips} role="radiogroup" aria-label={t("Asset type")}>
@@ -238,7 +192,7 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 						<p className={css.empty}>{t("No assets match these filters")}</p>
 					)}
 					{shown.map((p) => {
-						const on = draft.poolId === p.id;
+						const on = draftPool === p.id;
 						const cat = findCategory(p.category)?.label;
 						const sub =
 							p.asset === "waETH"
@@ -255,7 +209,7 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 								aria-checked={on}
 								disabled={off}
 								className={`${css.item} ${on ? css.itemOn : ""} ${off ? css.itemOff : ""}`}
-								onClick={() => setDraft((d) => ({ ...d, poolId: p.id }))}
+								onClick={() => setDraftPool(p.id)}
 							>
 								<AssetIcon asset={p.asset} chain={p.chain} size={40} />
 								<span className={css.itemText}>
@@ -277,15 +231,12 @@ export function AssetPicker({ pool, tierId, live, onClose: close, onConfirm: con
 				<button
 					type="button"
 					className={css.confirm}
-					onClick={() => onConfirm(picked, draft.tier)}
+					onClick={() => onConfirm(picked, tierId)}
 				>
 					{t("Use {asset} · {tier}", {
 						asset: picked.asset,
-						tier: t(TRANCHES[draft.tier].name),
+						tier: t(TRANCHES[tierId].name),
 					})}
-				</button>
-				<button type="button" className={css.compare} onClick={onCompare}>
-					{t("Compare tier risks")}
 				</button>
 				</div>
 			</div>

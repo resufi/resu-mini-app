@@ -1,0 +1,278 @@
+.wrap {
+	display: grid;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.card {
+	display: grid;
+	align-content: start;
+	gap: 1px;
+	padding: 10px 6px 9px;
+	font: inherit;
+	color: var(--fg);
+	background: var(--switch-bg);
+	border: 1.5px solid var(--line);
+	border-radius: 14px;
+	cursor: pointer;
+	text-align: center;
+	transition:
+		border-color 120ms ease,
+		background 120ms ease;
+}
+
+.on {
+	border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+	background: color-mix(in srgb, var(--brand) 16%, var(--bg));
+}
+
+.name {
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.role {
+	font-size: 11px;
+	line-height: 1.25;
+	color: var(--muted);
+}
+
+.on .role {
+	color: var(--fg);
+}
+
+.rate {
+	margin-top: 5px;
+	font-family: var(--sans);
+	font-variant-numeric: tabular-nums;
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.on .rate {
+	color: var(--brand-vivid);
+}
+
+.cap {
+	font-size: 10.5px;
+	line-height: 1.2;
+	color: var(--muted);
+}
+
+.detail {
+	display: grid;
+	gap: 10px;
+	padding: 12px 14px 14px;
+	background: var(--switch-bg);
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	animation: detailIn 140ms ease;
+}
+
+@keyframes detailIn {
+	from {
+		opacity: 0;
+		transform: translateY(-3px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.dHead {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 2px 8px;
+}
+
+.dTitle {
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.dTitle small {
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--muted);
+}
+
+.dClose {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	margin: -5px -8px -5px 0;
+	padding: 0;
+	font: inherit;
+	font-size: 20px;
+	line-height: 1;
+	color: var(--muted);
+	background: none;
+	border: 0;
+	border-radius: 8px;
+	cursor: pointer;
+	transition:
+		color 120ms ease,
+		background 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.dClose:hover {
+		color: var(--fg);
+		background: color-mix(in srgb, var(--fg) 8%, transparent);
+	}
+}
+
+.dClose:focus-visible {
+	outline: 2px solid var(--brand);
+	outline-offset: 1px;
+}
+
+.dFigures {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px 8px;
+}
+
+.dRate {
+	font-family: var(--sans);
+	font-variant-numeric: tabular-nums;
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--brand-vivid);
+	white-space: nowrap;
+}
+
+.dCap {
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.dText {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.fit {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--muted);
+}
+
+.order {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.arrow {
+	flex: none;
+	font-size: 11px;
+	color: var(--muted);
+}
+
+.step {
+	flex: 1;
+	min-width: 0;
+	padding: 5px 2px;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.2;
+	text-align: center;
+	color: var(--muted);
+	background: color-mix(in srgb, var(--brand) calc(var(--m) * 1%), transparent);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.stepOn {
+	color: var(--fg);
+	font-weight: 600;
+	border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+}
+
+.orderNote {
+	margin: -4px 0 0;
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--muted);
+}
+
+.rows {
+	display: grid;
+	margin: 0;
+}
+
+.row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--line);
+	font-size: 13px;
+}
+
+.row:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+.row dt {
+	color: var(--muted);
+	flex: none;
+}
+
+.row dd {
+	margin: 0;
+	min-width: 0;
+	font-weight: 500;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 360px) {
+	.name {
+		font-size: 12px;
+	}
+
+	.role,
+	.cap {
+		font-size: 10px;
+	}
+
+	.rate {
+		font-size: 14px;
+	}
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.card:not(.on):hover {
+		border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.detail {
+		animation: none;
+	}
+}

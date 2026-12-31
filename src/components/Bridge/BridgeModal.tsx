@@ -35,11 +35,15 @@ type Phase = "idle" | "signing" | "submitting" | "done";
  * Solana by a direct SPL transfer to the embedded wallet. EVM is always first. */
 type DepositChain = "evm" | "solana";
 
+type TokenKey = "USDT" | "USDC";
+
 type ChainOption = {
 	key: string;
 	chain: ChainId;
 	name: string;
+	/** Token label on this destination chain, e.g. USD₮0 on Arbitrum. */
 	token: string;
+	tokenKey: TokenKey;
 	evm: BridgeTarget | null;
 };
 
@@ -48,20 +52,24 @@ const SOLANA_OPTION: ChainOption = {
 	chain: "solana",
 	name: "Solana",
 	token: "USDC",
+	tokenKey: "USDC",
 	evm: null,
 };
 
-function TokenMark({ symbol, size = 28 }: { symbol: string; size?: number }) {
-	if (symbol === "USDC") return <AssetIcon asset="USDC" size={size} />;
+function TetherIcon({ size }: { size: number }) {
 	return (
-		<span
-			className={css.tether}
-			style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}
-			aria-hidden="true"
-		>
-			₮
-		</span>
+		<svg className={css.tether} viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+			<circle cx="12" cy="12" r="11" fill="#26a17b" />
+			<rect x="5.2" y="5.4" width="13.6" height="2.6" rx="0.4" fill="#ffffff" />
+			<rect x="10.7" y="7.4" width="2.6" height="11.2" fill="#ffffff" />
+			<ellipse cx="12" cy="12.2" rx="5.6" ry="2.9" fill="none" stroke="#ffffff" strokeWidth="1.8" />
+		</svg>
 	);
+}
+
+function TokenMark({ symbol, size = 28 }: { symbol: TokenKey; size?: number }) {
+	if (symbol === "USDC") return <AssetIcon asset="USDC" size={size} />;
+	return <TetherIcon size={size} />;
 }
 
 function ChevronIcon({ open }: { open: boolean }) {
@@ -190,8 +198,10 @@ export function BridgeModal({
 	const [doneUnits, setDoneUnits] = useState<string | null>(null);
 	const [depositChain, setDepositChain] = useState<DepositChain>("evm");
 	const [solanaBalance, setSolanaBalance] = useState<string | null>(null);
-	const [menuOpen, setMenuOpen] = useState(false);
-	const menuRef = useRef<HTMLDivElement>(null);
+	const [tokenKey, setTokenKey] = useState<TokenKey>("USDT");
+	const [openMenu, setOpenMenu] = useState<"token" | "chain" | null>(null);
+	const tokenMenuRef = useRef<HTMLDivElement>(null);
+	const chainMenuRef = useRef<HTMLDivElement>(null);
 
 	const solanaPool = findPool("solana-p0");
 	const solanaAddress = authorized?.solanaAddress ?? null;
@@ -199,24 +209,25 @@ export function BridgeModal({
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== "Escape") return;
-			if (menuOpen) {
-				setMenuOpen(false);
+			if (openMenu) {
+				setOpenMenu(null);
 				return;
 			}
 			onClose();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [menuOpen, onClose]);
+	}, [openMenu, onClose]);
 
 	useEffect(() => {
-		if (!menuOpen) return;
+		if (!openMenu) return;
 		const onDown = (e: PointerEvent) => {
-			if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+			const el = openMenu === "token" ? tokenMenuRef.current : chainMenuRef.current;
+			if (el && !el.contains(e.target as Node)) setOpenMenu(null);
 		};
 		document.addEventListener("pointerdown", onDown);
 		return () => document.removeEventListener("pointerdown", onDown);
-	}, [menuOpen]);
+	}, [openMenu]);
 
 	const tonAddress = authorized?.tonAddress ?? null;
 	const evmAddress = authorized?.evmAddress ?? null;
@@ -293,23 +304,44 @@ export function BridgeModal({
 		setError(null);
 	}
 
-	const chainOptions: ChainOption[] = [
+	const allChainOptions: ChainOption[] = [
 		...targets.map((tg) => ({
 			key: tg.chain as string,
 			chain: tg.chain as ChainId,
 			name: tg.name,
 			token: tg.token,
+			tokenKey: (tg.chain === "base" ? "USDC" : "USDT") as TokenKey,
 			evm: tg,
 		})),
 		...(mode === "deposit" ? [SOLANA_OPTION] : []),
 	];
+	const tokenChoices = Array.from(new Set(allChainOptions.map((o) => o.tokenKey)));
+	const activeToken: TokenKey = tokenChoices.includes(tokenKey) ? tokenKey : tokenChoices[0];
+	const chainOptions = allChainOptions.filter((o) => o.tokenKey === activeToken);
 	const onSolana = mode === "deposit" && depositChain === "solana";
-	const selectedOption = chainOptions.find((o) => o.key === (onSolana ? "solana" : target.chain)) ?? chainOptions[0];
+	const selectedOption =
+		chainOptions.find((o) => o.key === (onSolana ? "solana" : target.chain)) ?? chainOptions[0];
 
-	function selectOption(opt: ChainOption) {
-		setMenuOpen(false);
+	function selectToken(next: TokenKey) {
+		setOpenMenu(null);
 		if (busy) return;
 		setError(null);
+		setTokenKey(next);
+		const first = allChainOptions.find((o) => o.tokenKey === next);
+		if (!first) return;
+		if (first.key === "solana") {
+			setDepositChain("solana");
+			return;
+		}
+		setDepositChain("evm");
+		if (first.evm) switchTarget(first.evm.chain);
+	}
+
+	function selectOption(opt: ChainOption) {
+		setOpenMenu(null);
+		if (busy) return;
+		setError(null);
+		setTokenKey(opt.tokenKey);
 		if (opt.key === "solana") {
 			setDepositChain("solana");
 			return;
@@ -348,7 +380,7 @@ export function BridgeModal({
 
 	async function submit() {
 		if (!authorized || !quote || !canSubmit) return;
-		setMenuOpen(false);
+		setOpenMenu(null);
 		if (mode === "deposit" && !evmAddress) {
 			authorized.ensureKeystores();
 			return;
@@ -388,8 +420,6 @@ export function BridgeModal({
 	const fee = quote ? quoteFeeUnits(quote) : 0n;
 	const balanceText =
 		balance === null ? "…" : `${formatAssetAmount(balance, decimals, 2)} ${inputAsset.meta.symbol}`;
-	const tokenSymbol = onSolana ? "USDC" : inputAsset.meta.symbol;
-	const tokenNetwork = onSolana ? "Solana" : mode === "deposit" ? "TON" : target.name;
 
 	const copyButton = (text: string | null, key: "evm" | "solana") => (
 		<button
@@ -497,10 +527,49 @@ export function BridgeModal({
 					<div className={css.body}>
 						<div className={css.field}>
 							<span className={css.label}>{t("Token")}</span>
-							<div className={css.selectStatic}>
-								<TokenMark symbol={tokenSymbol} />
-								<span className={css.selectMain}>{tokenSymbol}</span>
-								<span className={css.selectSub}>{tokenNetwork}</span>
+							<div className={css.selectWrap} ref={tokenMenuRef}>
+								<button
+									type="button"
+									className={css.selectBtn}
+									onClick={() => setOpenMenu((v) => (v === "token" ? null : "token"))}
+									disabled={busy || tokenChoices.length === 1}
+									aria-haspopup="listbox"
+									aria-expanded={openMenu === "token"}
+								>
+									<TokenMark symbol={activeToken} />
+									<span className={css.selectMain}>{activeToken}</span>
+									{tokenChoices.length > 1 && <ChevronIcon open={openMenu === "token"} />}
+								</button>
+								{openMenu === "token" && (
+									<div className={css.menu} role="listbox" aria-label={t("Token")}>
+										{tokenChoices.map((tk) => {
+											const on = tk === activeToken;
+											const chains = allChainOptions
+												.filter((o) => o.tokenKey === tk)
+												.map((o) => o.name)
+												.join(" · ");
+											return (
+												<button
+													key={tk}
+													type="button"
+													role="option"
+													aria-selected={on}
+													className={on ? `${css.menuItem} ${css.menuItemOn}` : css.menuItem}
+													onClick={() => selectToken(tk)}
+												>
+													<TokenMark symbol={tk} size={24} />
+													<span className={css.selectMain}>{tk}</span>
+													<span className={css.menuToken}>{chains}</span>
+													{on && (
+														<span className={css.menuCheck}>
+															<CheckIcon />
+														</span>
+													)}
+												</button>
+											);
+										})}
+									</div>
+								)}
 							</div>
 						</div>
 
@@ -508,24 +577,24 @@ export function BridgeModal({
 							<div className={css.labelRow}>
 								<span className={css.label}>{t("Chain")}</span>
 								<span className={css.labelHint}>
-									{t("min ${min}", { min: `$${minUsd}` })}
+									{t("min ${min}", { min: minUsd })}
 								</span>
 							</div>
-							<div className={css.selectWrap} ref={menuRef}>
+							<div className={css.selectWrap} ref={chainMenuRef}>
 								<button
 									type="button"
 									className={css.selectBtn}
-									onClick={() => setMenuOpen((v) => !v)}
+									onClick={() => setOpenMenu((v) => (v === "chain" ? null : "chain"))}
 									disabled={busy || chainOptions.length === 1}
 									aria-haspopup="listbox"
-									aria-expanded={menuOpen}
+									aria-expanded={openMenu === "chain"}
 								>
 									<ChainDot chain={selectedOption.chain} size={22} />
 									<span className={css.selectMain}>{selectedOption.name}</span>
 									<span className={css.selectSub}>{selectedOption.token}</span>
-									{chainOptions.length > 1 && <ChevronIcon open={menuOpen} />}
+									{chainOptions.length > 1 && <ChevronIcon open={openMenu === "chain"} />}
 								</button>
-								{menuOpen && (
+								{openMenu === "chain" && (
 									<div className={css.menu} role="listbox" aria-label={t("Chain")}>
 										{chainOptions.map((opt) => {
 											const on = opt.key === selectedOption.key;
@@ -571,8 +640,8 @@ export function BridgeModal({
 									<div className={css.warnBody}>
 										<span className={css.warnTitle}>
 											{mode === "deposit"
-												? t("Minimum deposit: ${min}", { min: `$${MIN_BRIDGE_USD}` })
-												: t("Minimum withdrawal: ${min}", { min: `$${MIN_WITHDRAW_USD}` })}
+												? t("Minimum deposit: ${min}", { min: MIN_BRIDGE_USD })
+												: t("Minimum withdrawal: ${min}", { min: MIN_WITHDRAW_USD })}
 										</span>
 										<span className={css.warnText}>
 											{mode === "deposit"

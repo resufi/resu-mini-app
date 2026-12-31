@@ -114,23 +114,15 @@
 }
 
 .tether {
-	display: inline-grid;
-	place-items: center;
+	display: block;
 	flex: none;
-	font-family: var(--sans);
-	font-weight: 700;
-	line-height: 1;
-	color: #ffffff;
-	background: #26a17b;
 	border-radius: 50%;
-	user-select: none;
 }
 
 .selectWrap {
 	position: relative;
 }
 
-.selectStatic,
 .selectBtn {
 	display: flex;
 	align-items: center;

@@ -91,17 +91,37 @@ function note(state: TierState) {
   return goal(Math.floor(state.deposited), next);
 }
 
-export const TierBar = ({ state, plain = false }: { state: TierState; plain?: boolean }) => {
+export const TierBar = ({
+  state,
+  plain = false,
+  onConnect,
+}: {
+  state: TierState;
+  plain?: boolean;
+  /** Opens the wallet connect modal; without it the prompt is just a label. */
+  onConnect?: () => void;
+}) => {
   const { tier, ratio } = state.progress;
   const known = state.connected && !state.loading && state.deposited !== null;
+  const locked = !state.connected;
 
   return (
     <section
-      className={`${css.wrap} ${plain ? css.plain : ""}`}
+      className={`${css.wrap} ${locked ? css.locked : ""} ${plain ? css.plain : ""}`}
       aria-label={t("Your tier")}
       data-tier
     >
-      <div className={css.body}>
+      {locked &&
+        (onConnect ? (
+          <button type="button" className={css.overlay} onClick={onConnect}>
+            <span className={css.cta}>{t("Connect your wallet")}</span>
+          </button>
+        ) : (
+          <div className={`${css.overlay} ${css.static}`}>
+            <span className={css.cta}>{t("Connect your wallet")}</span>
+          </div>
+        ))}
+      <div className={css.body} aria-hidden={locked || undefined}>
         <header className={css.head}>
           <span className={css.name}>
             <span className={css.caption}>{t("Tier")}</span>

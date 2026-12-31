@@ -512,5 +512,6 @@
 	"Only USDC on Solana": "Только USDC в сети Solana",
 	"Sending other tokens or from another network may lose your funds.": "Отправка других токенов или из другой сети может привести к потере средств.",
 	"Processing time": "Время обработки",
-	"A few minutes": "Несколько минут"
+	"A few minutes": "Несколько минут",
+	"Connect your wallet": "Подключите кошелёк"
 }

@@ -401,5 +401,6 @@
 	"Only USDC on Solana": "仅限 Solana 上的 USDC",
 	"Sending other tokens or from another network may lose your funds.": "发送其他代币或从其他网络发送可能导致资金丢失。",
 	"Processing time": "处理时间",
-	"A few minutes": "几分钟"
+	"A few minutes": "几分钟",
+	"Connect your wallet": "请连接钱包"
 }

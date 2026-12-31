@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { fetchPoints, fmtPoints, totalPointsOf } from "../../lib/points.ts";
 import type { TierState } from "../../hooks/useTier.ts";
 import { shortAddress } from "../../lib/format.ts";
+import { useTonConnectUI } from "@tonconnect/ui-react";
+import { useWalletAuthContext } from "../../providers/WalletAuthProvider.tsx";
 import { TierBar } from "../TierBar/TierBar.tsx";
 import css from "./Account.module.css";
 import { t } from "../../i18n/index.ts";
@@ -97,6 +99,13 @@ export function TierCard({
 	const pointAddresses = addresses ?? (address ? [address] : []);
 	const key = pointAddresses.join(",");
 	const [points, setPoints] = useState<number | null>(null);
+	const [tonUI] = useTonConnectUI();
+	const auth = useWalletAuthContext();
+	const connect = () => {
+		if (auth.status === "unauthorized") void auth.openAuthModal();
+		else if (auth.status === "error") void auth.retry();
+		else void tonUI.openModal();
+	};
 	useEffect(() => {
 		const list = key ? key.split(",") : [];
 		if (list.length === 0) return setPoints(null);
@@ -154,7 +163,7 @@ export function TierCard({
 			</div>
 
 			<div className={css.tier}>
-				<TierBar state={state} plain />
+				<TierBar state={state} plain onConnect={connect} />
 			</div>
 		</section>
 	);
